@@ -54,7 +54,11 @@ if (-not $SkipPublish) {
         throw "发布失败"
     }
 
-    $buildDir = Join-Path (Split-Path $project) "bin\$Configuration\net10.0-windows10.0.26100.0\win-x64"
+    $buildDir = (dotnet msbuild $project -p:Platform=x64 -p:Configuration=$Configuration -getProperty:TargetDir --nologo).Trim().TrimEnd('\')
+    if (-not $buildDir -or -not (Test-Path -LiteralPath $buildDir)) {
+        throw "无法解析 XAML 源目录(TargetDir):'$buildDir'"
+    }
+    Write-Host "  XAML 源目录: $buildDir"
     $xamlArtifacts = @("*.xbf", "*.pri")
 
     foreach ($pattern in $xamlArtifacts) {
