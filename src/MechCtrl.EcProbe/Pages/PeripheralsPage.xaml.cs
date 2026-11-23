@@ -178,7 +178,7 @@ public sealed partial class PeripheralsPage : Page
 
     private static string FormatBattery(BatteryLimitState battery) =>
         $"上限 {battery.LimitUp}% · 下限 {battery.LimitDown}% · 模式 {battery.ModeDescription}  " +
-        $"电量 {battery.ChargePercent}% {(battery.Charging ? "充电中" : "未充电")} " +
+        $"电量 {(battery.ChargePercent >= 0 ? $"{battery.ChargePercent}%" : "未知")} {(battery.Charging ? "充电中" : "未充电")} " +
         $"{(battery.LimitEnforced ? "· 阈值已生效" : "")}";
 
     private void UpdateBacklightLevelButtons()

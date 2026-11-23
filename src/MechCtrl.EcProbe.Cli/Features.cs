@@ -77,7 +77,7 @@ internal static class Features
         Console.WriteLine($"  保护模式      0x{battery.ProtectionMode:X2}  ({battery.ModeDescription})");
         Console.WriteLine($"  平台覆盖      0x{battery.PlatformOverride:X2}");
         Console.WriteLine($"  平台 ID       0x{battery.PlatformRealId:X2}");
-        Console.WriteLine($"  当前电量      {battery.ChargePercent}%");
+        Console.WriteLine($"  当前电量      {(battery.ChargePercent >= 0 ? $"{battery.ChargePercent}%" : "未知")}");
         Console.WriteLine($"  AC 在线       {FormatBool(battery.AcOnline)}");
         Console.WriteLine($"  充电中        {FormatBool(battery.Charging)}");
         Console.WriteLine($"  充电速率      {battery.ChargeRateMw} mW");
@@ -193,7 +193,7 @@ internal static class Features
         if (args.Length == 0)
         {
             var s = ctrl.Read();
-            Console.WriteLine($"上限={s.LimitUp}%  模式={s.ModeDescription}  电量={s.ChargePercent}%  " +
+            Console.WriteLine($"上限={s.LimitUp}%  模式={s.ModeDescription}  电量={(s.ChargePercent >= 0 ? $"{s.ChargePercent}%" : "未知")}  " +
                               $"充电中={s.Charging}  生效={s.LimitEnforced}");
             return 0;
         }

@@ -275,7 +275,17 @@ internal sealed class PdhSampler : IDisposable
     private static extern uint PdhCollectQueryData(IntPtr query);
 
     [DllImport("pdh.dll")]
-    private static extern uint PdhGetFormattedCounterValue(IntPtr counter, uint fmt, IntPtr type, out double value);
+    private static extern uint PdhGetFormattedCounterValue(IntPtr counter, uint fmt, IntPtr type, out PdhFmtCounterValue value);
+
+    [StructLayout(LayoutKind.Explicit)]
+    private struct PdhFmtCounterValue
+    {
+        [FieldOffset(0)]
+        public uint CStatus;
+
+        [FieldOffset(8)]
+        public double DoubleValue;
+    }
 
     [DllImport("pdh.dll")]
     private static extern uint PdhCloseQuery(IntPtr query);
@@ -321,7 +331,7 @@ internal sealed class PdhSampler : IDisposable
         }
 
         PdhCollectQueryData(_query);
-        return PdhGetFormattedCounterValue(_counter, 0x00000200, IntPtr.Zero, out var v) == 0 ? v : 0;
+        return PdhGetFormattedCounterValue(_counter, 0x00000200, IntPtr.Zero, out var v) == 0 ? v.DoubleValue : 0;
     }
 
     public void Dispose()

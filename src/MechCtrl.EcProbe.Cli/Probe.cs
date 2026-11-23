@@ -58,7 +58,7 @@ internal static class Probe
     Console.WriteLine($"外置水冷  : {Yn(flags.WaterCooler)}");
 
     Section("电源与电池");
-    Console.WriteLine($"AC 在线   : {power.AcOnline}    充电中: {power.Charging}    电量: {power.BatteryPercent}%");
+    Console.WriteLine($"AC 在线   : {power.AcOnline}    充电中: {power.Charging}    电量: {(power.BatteryPercent >= 0 ? $"{power.BatteryPercent}%" : "未知")}");
     Console.WriteLine($"EC POWER_STATUS (0x07CC) = 0x{ec.Read(EcRegisters.PowerStatus):X2}  ← 与本机实际不符");
     Console.WriteLine($"EC 电池保护模式 = 0x{ec.Read(EcRegisters.BatteryProtectionMode):X2}");
     Console.WriteLine($"EC 电池上限/下限 = {ec.Read(EcRegisters.BatteryLimitUp)}% / {ec.Read(EcRegisters.BatteryLimitDown)}%");
