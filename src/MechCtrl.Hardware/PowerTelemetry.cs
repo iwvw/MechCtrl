@@ -24,7 +24,6 @@ public sealed record PowerTelemetry(
     {
         var rawMode = ec.Read(EcRegisters.ModeIndex);
         var clamp = ec.Read(EcRegisters.FanBoostClamp);
-        var powerStatus = ec.Read(EcRegisters.PowerStatus);
 
         var cpuHi = ec.Read(EcRegisters.MainFanRpmHigh);
         var cpuLo = ec.Read(EcRegisters.MainFanRpmLow);
@@ -51,14 +50,14 @@ public sealed record PowerTelemetry(
 
     private const ushort CustomModeAddress = 0x0706;
 
-    private static PowerMode DecodeMode(byte rawMode, byte clamp, byte customMode)
+    internal static PowerMode DecodeMode(byte rawMode, byte clamp, byte customMode)
     {
         if ((customMode & 0x01) != 0)
         {
             return PowerMode.Custom;
         }
 
-        if ((clamp & 0xE0) == 0xA0)
+        if ((clamp & 0xA0) == 0xA0 && (clamp & 0x10) == 0)
         {
             return PowerMode.Office;
         }

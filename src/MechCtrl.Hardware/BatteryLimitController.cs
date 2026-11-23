@@ -54,12 +54,12 @@ public sealed class BatteryLimitController
     /// </summary>
     public bool SetLimit(byte limit, bool usePlatformOverride = false)
     {
-        if (limit is < 40 or > 100)
+        if (limit is not (60 or 80 or 100))
         {
-            throw new ArgumentOutOfRangeException(nameof(limit), "充电上限必须在 40-100 之间");
+            throw new ArgumentOutOfRangeException(nameof(limit), "充电上限仅支持 60 / 80 / 100");
         }
 
-        var downLimit = limit > 5 ? (byte)(limit - 5) : limit;
+        var downLimit = (byte)(limit - 5);
 
         // 1. 平台覆盖（本机需启用才能让 EC 接受非原生阈值）
         if (usePlatformOverride && limit < 95)
@@ -75,7 +75,12 @@ public sealed class BatteryLimitController
         Thread.Sleep(60);
 
         // 3. 原子更新保护模式，保留触控板位
-        var modeCode = limit >= 95 ? ModeLongLife : limit <= 65 ? ModeStation : ModeBalance;
+        var modeCode = limit switch
+        {
+            100 => ModeLongLife,
+            80 => ModeBalance,
+            _ => ModeStation,
+        };
         _ec.Modify(EcRegisters.BatteryProtectionMode,
             current => (byte)((modeCode & ~TouchpadBit) | (current & TouchpadBit)));
 
@@ -83,7 +88,8 @@ public sealed class BatteryLimitController
 
         // 4. 回读验证
         return _ec.Read(EcRegisters.BatteryLimitUp) == limit
-               && _ec.Read(EcRegisters.BatteryLimitDown) == downLimit;
+               && _ec.Read(EcRegisters.BatteryLimitDown) == downLimit
+               && (_ec.Read(EcRegisters.BatteryProtectionMode) & ~TouchpadBit) == modeCode;
     }
 
     /// <summary>恢复 100% 满充并复位平台覆盖</summary>

@@ -46,14 +46,17 @@ public sealed class EcTransport : IDisposable
     private readonly SafeFileHandle _handle;
     private readonly ManagementObject? _mulongObj;
     private readonly object _gate = new();
+    private volatile bool _disposed;
 
     public EcTransportKind Kind { get; }
-    public bool IsAvailable => Kind switch
+    public bool IsAvailable => !_disposed && Kind switch
     {
         EcTransportKind.WmiMulong => _mulongObj is not null,
         EcTransportKind.AcpiKernelDriver => !_handle.IsInvalid,
         _ => false,
     };
+
+    private string ErrorLabel => Kind == EcTransportKind.WmiMulong ? "hresult" : "win32";
 
     private EcTransport(SafeFileHandle handle, EcTransportKind kind)
     {
@@ -83,9 +86,14 @@ public sealed class EcTransport : IDisposable
         if (!handle.IsInvalid)
         {
             var transport = new EcTransport(handle, EcTransportKind.AcpiKernelDriver);
-            if (transport.TryRead(0x0751, out var probeVal, out _) && probeVal != 0x51)
+            if (transport.TryRead(0x0751, out var probeVal, out _))
             {
-                return transport;
+                if (probeVal != 0x51
+                    || !transport.TryRead(0x0751, out probeVal, out _)
+                    || probeVal != 0x51)
+                {
+                    return transport;
+                }
             }
 
             transport.Dispose();
@@ -112,16 +120,26 @@ public sealed class EcTransport : IDisposable
                 scope,
                 new ObjectQuery("SELECT * FROM AcpiTest_MULong"));
 
+            using var results = searcher.Get();
+
             ManagementObject? candidate = null;
-            foreach (ManagementObject obj in searcher.Get())
+            foreach (ManagementObject obj in results)
             {
                 var inst = obj["InstanceName"]?.ToString() ?? string.Empty;
                 if (inst.Contains("1_1", StringComparison.OrdinalIgnoreCase))
                 {
+                    candidate?.Dispose();
                     return obj;
                 }
 
-                candidate ??= obj;
+                if (candidate is null)
+                {
+                    candidate = obj;
+                }
+                else
+                {
+                    obj.Dispose();
+                }
             }
 
             return candidate;
@@ -150,6 +168,12 @@ public sealed class EcTransport : IDisposable
 
         lock (_gate)
         {
+            if (_disposed)
+            {
+                win32Error = 1168;
+                return false;
+            }
+
             var inBuffer = BitConverter.GetBytes((uint)address);
             var outBuffer = new byte[4];
 
@@ -179,7 +203,7 @@ public sealed class EcTransport : IDisposable
         value = 0;
         win32Error = 0;
 
-        if (_mulongObj is null)
+        if (_disposed || _mulongObj is null)
         {
             win32Error = 1168;
             return false;
@@ -189,6 +213,12 @@ public sealed class EcTransport : IDisposable
         {
             lock (_gate)
             {
+                if (_disposed)
+                {
+                    win32Error = 1168;
+                    return false;
+                }
+
                 long reqData = (1L << 40) | address;
                 var inParams = _mulongObj.GetMethodParameters("GetSetULong");
                 inParams["Data"] = reqData;
@@ -209,7 +239,7 @@ public sealed class EcTransport : IDisposable
     {
         if (!TryRead(address, out var value, out var err))
         {
-            throw new EcAccessException($"EC read failed at 0x{address:X4} (win32={err})", err);
+            throw new EcAccessException($"EC read failed at 0x{address:X4} ({ErrorLabel}={err})", err);
         }
 
         return value;
@@ -232,6 +262,12 @@ public sealed class EcTransport : IDisposable
 
         lock (_gate)
         {
+            if (_disposed)
+            {
+                win32Error = 1168;
+                return false;
+            }
+
             var inBuffer = new byte[8];
             BitConverter.GetBytes((uint)address).CopyTo(inBuffer, 0);
             BitConverter.GetBytes((uint)value).CopyTo(inBuffer, 4);
@@ -256,7 +292,7 @@ public sealed class EcTransport : IDisposable
     {
         win32Error = 0;
 
-        if (_mulongObj is null)
+        if (_disposed || _mulongObj is null)
         {
             win32Error = 1168;
             return false;
@@ -266,6 +302,12 @@ public sealed class EcTransport : IDisposable
         {
             lock (_gate)
             {
+                if (_disposed)
+                {
+                    win32Error = 1168;
+                    return false;
+                }
+
                 long writeData = ((long)value << 16) | address;
                 var inParams = _mulongObj.GetMethodParameters("GetSetULong");
                 inParams["Data"] = writeData;
@@ -284,7 +326,7 @@ public sealed class EcTransport : IDisposable
     {
         if (!TryWrite(address, value, out var err))
         {
-            throw new EcAccessException($"EC write failed at 0x{address:X4} <- 0x{value:X2} (win32={err})", err);
+            throw new EcAccessException($"EC write failed at 0x{address:X4} <- 0x{value:X2} ({ErrorLabel}={err})", err);
         }
     }
 
@@ -305,7 +347,7 @@ public sealed class EcTransport : IDisposable
         {
             if (!TryRead(address, out var oldValue, out var readErr))
             {
-                throw new EcAccessException($"EC read failed at 0x{address:X4} (win32={readErr})", readErr);
+                throw new EcAccessException($"EC read failed at 0x{address:X4} ({ErrorLabel}={readErr})", readErr);
             }
 
             var newValue = mutator(oldValue);
@@ -316,7 +358,7 @@ public sealed class EcTransport : IDisposable
 
             if (!TryWrite(address, newValue, out var writeErr))
             {
-                throw new EcAccessException($"EC write failed at 0x{address:X4} (win32={writeErr})", writeErr);
+                throw new EcAccessException($"EC write failed at 0x{address:X4} ({ErrorLabel}={writeErr})", writeErr);
             }
 
             return newValue;
@@ -330,8 +372,17 @@ public sealed class EcTransport : IDisposable
 
     public void Dispose()
     {
-        _mulongObj?.Dispose();
-        _handle.Dispose();
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            _mulongObj?.Dispose();
+            _handle.Dispose();
+        }
     }
 }
 

@@ -74,6 +74,12 @@ public sealed class FanCurveController
     /// <exception cref="NotSupportedException">本机不支持 RAM 风扇表注入</exception>
     public void Apply(FanTable table)
     {
+        if (table.CpuUpT.Length != 16 || table.CpuDownT.Length != 16 || table.CpuDuty.Length != 16
+            || table.GpuUpT.Length != 16 || table.GpuDownT.Length != 16 || table.GpuDuty.Length != 16)
+        {
+            throw new ArgumentException("风扇表 6 个数组长度必须一致且为 16", nameof(table));
+        }
+
         if (!IsRamFanTableSupported())
         {
             throw new NotSupportedException(
@@ -114,9 +120,9 @@ public sealed class FanCurveController
         // 5. 释放锁存
         LatchFanTable(false);
 
-        // 6. 保留 AP Oem 的 0x81 状态（与 open-revo 一致）
+        // 6. 仅置位 AP Oem 的 bit0,bit7 保持原值（与 open-revo 一致）
         var ap2 = _ec.Read(EcRegisters.ApOemByte);
-        _ec.Write(EcRegisters.ApOemByte, (byte)(ap2 | 0x81));
+        _ec.Write(EcRegisters.ApOemByte, (byte)(ap2 | 0x01));
     }
 
     /// <summary>
@@ -186,10 +192,14 @@ public sealed record FanTable(
     /// 修正危险值：
     ///   · 第 0 级强制 0（零转速待机）
     ///   · 温度阈值不能全 0（否则 EC 判定任意温度超 15 级，锁死全速）
-    ///   · 占空比上限钳制到 255
     /// </summary>
     public FanTable Sanitize()
     {
+        EnsureNotAllZero(CpuUpT, nameof(CpuUpT));
+        EnsureNotAllZero(CpuDownT, nameof(CpuDownT));
+        EnsureNotAllZero(GpuUpT, nameof(GpuUpT));
+        EnsureNotAllZero(GpuDownT, nameof(GpuDownT));
+
         var cpuUpt = (byte[])CpuUpT.Clone();
         var cpuDownt = (byte[])CpuDownT.Clone();
         var cpuDuty = (byte[])CpuDuty.Clone();
@@ -217,6 +227,15 @@ public sealed record FanTable(
         EnsureMonotonic(gpuDownt);
 
         return new FanTable(cpuUpt, cpuDownt, cpuDuty, gpuUpt, gpuDownt, gpuDuty);
+    }
+
+    private static void EnsureNotAllZero(byte[] values, string name)
+    {
+        if (values.All(v => v == 0))
+        {
+            throw new InvalidOperationException(
+                $"风扇表 {name} 温度阈值全为 0,EC 会判定任意温度超第 15 级并锁死风扇全速,已拒绝执行。");
+        }
     }
 
     private static void EnsureMonotonic(byte[] values)

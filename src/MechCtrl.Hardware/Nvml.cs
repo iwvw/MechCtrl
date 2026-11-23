@@ -72,6 +72,7 @@ internal static class Nvml
     [StructLayout(LayoutKind.Sequential)]
     public struct NvmlMemoryV2
     {
+        public uint Version;
         public ulong Total;
         public ulong Reserved;
         public ulong Free;
@@ -81,4 +82,6 @@ internal static class Nvml
     public const int TemperatureGpu = 0;
     public const int ClockGraphics = 0;
     public const int ClockMemory = 2;
+
+    public const uint MemoryV2Version = 40u | (2u << 24);
 }

@@ -42,8 +42,29 @@ public sealed class CpuFrequencyController
             return string.Empty;
         }
 
-        var output = proc.StandardOutput.ReadToEnd();
-        proc.WaitForExit(3000);
+        var stdout = proc.StandardOutput.ReadToEndAsync();
+        var stderr = proc.StandardError.ReadToEndAsync();
+
+        var exited = proc.WaitForExit(3000);
+        if (!exited)
+        {
+            try
+            {
+                proc.Kill(true);
+            }
+            catch
+            {
+            }
+        }
+
+        var output = stdout.GetAwaiter().GetResult();
+        var error = stderr.GetAwaiter().GetResult();
+
+        if ((!exited || proc.ExitCode != 0) && error.Length > 0)
+        {
+            return output + error;
+        }
+
         return output;
     }
 
@@ -207,44 +228,6 @@ public sealed class CpuFrequencyController
         {
             return null;
         }
-    }
-
-    /// <summary>
-    /// 从 powercfg /query 输出中提取「当前交流电源设置索引」的值。
-    /// 注意：输出里还有「最小/最大可能的设置」等多行十六进制值，
-    /// 必须精确锚定到 AC 索引行，否则会读到 0。
-    /// </summary>
-    private static int? ParseAcValue(string output)
-    {
-        var match = System.Text.RegularExpressions.Regex.Match(
-            output, @"当前交流电源设置索引[:：]\s*0x0*([0-9a-fA-F]+)");
-
-        if (!match.Success)
-        {
-            // 英文系统回退
-            match = System.Text.RegularExpressions.Regex.Match(
-                output, @"Current AC Power Setting Index[:：]\s*0x0*([0-9a-fA-F]+)");
-        }
-
-        return match.Success
-            ? Convert.ToInt32(match.Groups[1].Value, 16)
-            : null;
-    }
-
-    private static int? ParseDcValue(string output)
-    {
-        var match = System.Text.RegularExpressions.Regex.Match(
-            output, @"当前直流电源设置索引[:：]\s*0x0*([0-9a-fA-F]+)");
-
-        if (!match.Success)
-        {
-            match = System.Text.RegularExpressions.Regex.Match(
-                output, @"Current DC Power Setting Index[:：]\s*0x0*([0-9a-fA-F]+)");
-        }
-
-        return match.Success
-            ? Convert.ToInt32(match.Groups[1].Value, 16)
-            : null;
     }
 
     /// <summary>

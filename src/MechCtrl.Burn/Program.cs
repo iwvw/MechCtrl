@@ -1,6 +1,8 @@
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
+Console.OutputEncoding = System.Text.Encoding.UTF8;
+
 if (args.Length > 0 && args[0] == "temp")
 {
     Console.WriteLine("=== 温度传感器探测 ===");
@@ -8,62 +10,137 @@ if (args.Length > 0 && args[0] == "temp")
     return 0;
 }
 
-Console.OutputEncoding = System.Text.Encoding.UTF8;
-Console.WriteLine("=== CPU 功耗/频率/温度实时采样（RAPL + PDH）===");
+if (args.Length > 0 && args[0] == "load")
+{
+    var loadSeconds = args.Length > 1 && int.TryParse(args[1], out var ls) ? ls : 15;
+    RunLoad(loadSeconds);
+    return 0;
+}
+
+Console.WriteLine("=== CPU 功耗/频率/温度实时采样(RAPL + PDH)===");
 Console.WriteLine();
 
 var pdh = new PdhSampler();
 if (!pdh.IsReady)
 {
-    Console.WriteLine("PDH 初始化失败，回退到仅 RAPL。");
+    Console.WriteLine("PDH 初始化失败,回退到仅 RAPL。");
 }
 
 var rapl = RaplReader.TryOpen();
-Console.WriteLine(rapl is null ? "RAPL: 不可用（需管理员）" : "RAPL: 已打开");
+Console.WriteLine(rapl is null ? "RAPL: 不可用(需管理员)" : "RAPL: 已打开");
 Console.WriteLine();
 
 var seconds = args.Length > 0 && int.TryParse(args[0], out var s) ? s : 15;
-var burnExe = @"E:\Code\mechctrl\src\MechCtrl.Burn\bin\Release\net10.0\MechCtrl.Burn.exe";
-var burn = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+var self = Environment.ProcessPath;
+
+System.Diagnostics.Process? burn = null;
+if (self is not null)
 {
-    FileName = burnExe,
-    Arguments = seconds.ToString(),
-    UseShellExecute = false,
-    CreateNoWindow = true,
-});
+    try
+    {
+        burn = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = self,
+            Arguments = $"load {seconds}",
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        });
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"无法启动负载进程: {ex.Message}");
+    }
+}
+
+Console.CancelKeyPress += (_, e) =>
+{
+    e.Cancel = true;
+    TryKill(burn);
+};
 
 Console.WriteLine($"压测已启动 {seconds}s");
 Console.WriteLine($"{"时间",-8} {"封装功耗",10} {"IA核功耗",10} {"频率%",8} {"温度",8}");
 Console.WriteLine(new string('-', 52));
 
-var start = DateTime.Now;
-double prevEnergy = 0;
-var prevTime = 0L;
+var deadline = DateTime.Now.AddSeconds(seconds + 5);
 var first = true;
 
-while (burn is { HasExited: false })
+while (burn is { HasExited: false } && DateTime.Now < deadline)
 {
-    var (energy, elapsed) = rapl?.Read() ?? (0, 0);
-    if (!first && elapsed > prevTime)
+    var watts = rapl?.Read().Watts ?? 0;
+
+    if (!first)
     {
-        var watts = (energy - prevEnergy) / (elapsed - prevTime);
         var perf = pdh.ReadPerfPercent();
         var temp = ProbeTempCelsius();
         Console.WriteLine($"{DateTime.Now:HH:mm:ss} {watts,9:N1}W {"-",9} {perf,7:N0}% {temp,7:N0}C");
     }
 
-    prevEnergy = energy;
-    prevTime = elapsed;
     first = false;
     Thread.Sleep(1000);
 }
 
-burn?.WaitForExit();
+TryKill(burn);
 Console.WriteLine();
 Console.WriteLine("压测结束");
 pdh.Dispose();
 rapl?.Dispose();
 return 0;
+
+static void RunLoad(int seconds)
+{
+    if (seconds <= 0)
+    {
+        return;
+    }
+
+    var deadline = Environment.TickCount64 + seconds * 1000L;
+    var threads = Math.Max(1, Environment.ProcessorCount);
+    var workers = new Thread[threads];
+
+    for (var i = 0; i < threads; i++)
+    {
+        workers[i] = new Thread(() =>
+        {
+            var acc = 1.0;
+            while (Environment.TickCount64 < deadline)
+            {
+                for (var k = 0; k < 200_000; k++)
+                {
+                    acc = Math.Sqrt(acc * 1.0000001 + 1.0);
+                }
+
+                if (acc > 1e12)
+                {
+                    acc = 1.0;
+                }
+            }
+        })
+        {
+            IsBackground = true,
+        };
+        workers[i].Start();
+    }
+
+    foreach (var worker in workers)
+    {
+        worker.Join();
+    }
+}
+
+static void TryKill(System.Diagnostics.Process? process)
+{
+    try
+    {
+        if (process is { HasExited: false })
+        {
+            process.Kill(entireProcessTree: true);
+        }
+    }
+    catch
+    {
+    }
+}
 
 static double ProbeTempCelsius()
 {
@@ -71,8 +148,9 @@ static double ProbeTempCelsius()
     {
         using var searcher = new System.Management.ManagementObjectSearcher(
             @"root\WMI", "SELECT CurrentTemperature FROM MSAcpi_ThermalZoneTemperature");
+        using var results = searcher.Get();
         var max = 0.0;
-        foreach (System.Management.ManagementObject mo in searcher.Get())
+        foreach (System.Management.ManagementObject mo in results)
         {
             var t = Convert.ToDouble(mo["CurrentTemperature"]);
             var c = t / 10.0 - 273.15;
@@ -96,8 +174,9 @@ static void ProbeTemps()
     {
         using var searcher = new System.Management.ManagementObjectSearcher(
             @"root\WMI", "SELECT * FROM MSAcpi_ThermalZoneTemperature");
+        using var results = searcher.Get();
         var i = 0;
-        foreach (System.Management.ManagementObject mo in searcher.Get())
+        foreach (System.Management.ManagementObject mo in results)
         {
             var t = Convert.ToDouble(mo["CurrentTemperature"]);
             Console.WriteLine($"  zone{i}: {t / 10.0 - 273.15:N1}C  (raw {t:N0})  {mo["InstanceName"]}");
@@ -118,6 +197,7 @@ internal sealed class RaplReader : IDisposable
     private const uint FileAttributeNormal = 0x80;
     private const uint IoctlReadMsr = 0x80002030;
     private const uint MsrRaplPkgEnergyStatus = 0x611;
+    private const double EnergyUnitJoules = 1e-6;
 
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     private static extern SafeFileHandle CreateFileW(string name, uint access, uint share,
@@ -128,7 +208,7 @@ internal sealed class RaplReader : IDisposable
         byte[] inBuf, uint inSize, byte[] outBuf, uint outSize, out uint ret, IntPtr ov);
 
     private readonly SafeFileHandle _handle;
-    private double _lastEnergy;
+    private ulong _lastRaw;
     private long _lastTimestamp;
 
     private RaplReader(SafeFileHandle h) => _handle = h;
@@ -164,22 +244,18 @@ internal sealed class RaplReader : IDisposable
         }
 
         var msr = BitConverter.ToUInt64(outBuf, 0);
-        var energy = (msr & 0xFFFFFFFF) / 1000.0 / 1000.0;
+        var raw = msr & 0xFFFFFFFF;
         var now = Environment.TickCount64;
 
         double watts = 0;
         if (_lastTimestamp != 0 && now > _lastTimestamp)
         {
             var dt = (now - _lastTimestamp) / 1000.0;
-            var de = energy - _lastEnergy;
-            if (de < 0)
-            {
-                de += 262144;
-            }
-            watts = de / dt;
+            var rawDelta = (raw - _lastRaw) & 0xFFFFFFFF;
+            watts = rawDelta * EnergyUnitJoules / dt;
         }
 
-        _lastEnergy = energy;
+        _lastRaw = raw;
         _lastTimestamp = now;
         return (watts, now);
     }

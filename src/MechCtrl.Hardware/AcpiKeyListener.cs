@@ -24,6 +24,7 @@ public sealed class AcpiKeyListener : IDisposable
     private volatile bool _running;
     private ManagementEventWatcher? _watcher;
     private readonly ManualResetEventSlim _idle = new(false);
+    private int _disposeState;
 
     public event Action<uint>? KeyPressed;
     public event Action<string>? Diagnostic;
@@ -40,12 +41,13 @@ public sealed class AcpiKeyListener : IDisposable
 
     public void Start()
     {
-        if (_running)
+        if (_running || Volatile.Read(ref _disposeState) != 0)
         {
             return;
         }
 
         _running = true;
+        _idle.Reset();
 
         _thread = new Thread(ListenerLoop)
         {
@@ -65,7 +67,7 @@ public sealed class AcpiKeyListener : IDisposable
         {
             if (failures >= MaxConsecutiveFailures)
             {
-                Diagnostic?.Invoke($"连续 {failures} 次订阅失败，停止监听");
+                SafeInvoke(Diagnostic, $"连续 {failures} 次订阅失败，停止监听");
                 break;
             }
 
@@ -105,17 +107,32 @@ public sealed class AcpiKeyListener : IDisposable
 
             lock (_gate)
             {
+                if (!_running)
+                {
+                    watcher.EventArrived -= OnEventArrived;
+                    try
+                    {
+                        watcher.Stop();
+                        watcher.Dispose();
+                    }
+                    catch
+                    {
+                    }
+
+                    return false;
+                }
+
                 _watcher = watcher;
             }
 
             SubscribeCount++;
-            Diagnostic?.Invoke($"WMI 订阅已建立（第 {SubscribeCount} 次）");
+            SafeInvoke(Diagnostic, $"WMI 订阅已建立（第 {SubscribeCount} 次）");
             return true;
         }
         catch (Exception ex)
         {
-            Diagnostic?.Invoke($"订阅失败: {ex.GetType().Name}: {ex.Message}");
-            Error?.Invoke(ex);
+            SafeInvoke(Diagnostic, $"订阅失败: {ex.GetType().Name}: {ex.Message}");
+            SafeInvoke(Error, ex);
 
             if (watcher is not null)
             {
@@ -146,18 +163,33 @@ public sealed class AcpiKeyListener : IDisposable
 
             EventCount++;
             LastEventAt = DateTime.UtcNow;
-            KeyPressed?.Invoke(Convert.ToUInt32(raw));
+            SafeInvoke(KeyPressed, Convert.ToUInt32(raw));
         }
         catch (Exception ex)
         {
-            Error?.Invoke(ex);
+            SafeInvoke(Error, ex);
+        }
+    }
+
+    private static void SafeInvoke<T>(Action<T>? handler, T value)
+    {
+        try
+        {
+            handler?.Invoke(value);
+        }
+        catch
+        {
         }
     }
 
     public void Stop()
     {
         _running = false;
-        _idle.Set();
+
+        if (Volatile.Read(ref _disposeState) != 2)
+        {
+            _idle.Set();
+        }
 
         ManagementEventWatcher? watcher;
         lock (_gate)
@@ -184,5 +216,15 @@ public sealed class AcpiKeyListener : IDisposable
         watcher?.Dispose();
     }
 
-    public void Dispose() => Stop();
+    public void Dispose()
+    {
+        if (Interlocked.CompareExchange(ref _disposeState, 1, 0) != 0)
+        {
+            return;
+        }
+
+        Stop();
+        Volatile.Write(ref _disposeState, 2);
+        _idle.Dispose();
+    }
 }

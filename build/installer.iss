@@ -53,6 +53,7 @@ Name: "{group}\卸载 {#AppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon
 
 [Run]
+Filename: "pnputil.exe"; Parameters: "/add-driver ""{app}\driver\UWACPIDriver.inf"" /install"; Flags: runhidden; StatusMsg: "正在安装 EC 通信驱动(UWACPIDriver)..."; Check: DriverInfPresent
 Filename: "schtasks.exe"; Parameters: "/Create /TN ""MechCtrl"" /TR ""\""{app}\{#AppExeName}\"" --minimized"" /SC ONLOGON /RL HIGHEST /F"; Flags: runhidden; Tasks: startupicon; StatusMsg: "正在创建开机自启计划任务…"
 Filename: "schtasks.exe"; Parameters: "/Delete /TN ""MechCtrl"" /F"; Flags: runhidden; Tasks: not startupicon
 Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
@@ -84,6 +85,11 @@ begin
     Result := Trim(String(Output))
   else
     Result := '';
+end;
+
+function DriverInfPresent: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{app}\driver\UWACPIDriver.inf'));
 end;
 
 function HasDotnet10(): Boolean;

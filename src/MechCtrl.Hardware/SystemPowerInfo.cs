@@ -22,12 +22,17 @@ public sealed record SystemPowerInfo(int BatteryPercent, bool AcOnline, bool Cha
     {
         if (!GetSystemPowerStatus(out var s))
         {
-            return new SystemPowerInfo(100, true, false, -1);
+            return new SystemPowerInfo(-1, false, false, -1);
         }
 
-        var percent = s.BatteryLifePercent <= 100 ? s.BatteryLifePercent : 100;
+        var percent = s.BatteryLifePercent != 255 && s.BatteryLifePercent <= 100
+            ? s.BatteryLifePercent
+            : -1;
+
         var ac = s.AcLineStatus == 1;
-        var charging = (s.BatteryFlag & 0x08) != 0;
+
+        var hasBattery = s.BatteryFlag != 255 && s.BatteryFlag != 128;
+        var charging = hasBattery && (s.BatteryFlag & 0x08) != 0;
 
         return new SystemPowerInfo(percent, ac, charging, (int)s.BatteryLifeTime);
     }

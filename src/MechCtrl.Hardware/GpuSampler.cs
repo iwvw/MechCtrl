@@ -71,6 +71,8 @@ public sealed class GpuSampler : IDisposable
 
     private void TryInitNvml()
     {
+        var initialized = false;
+
         try
         {
             if (Nvml.Init() != Nvml.Success)
@@ -78,15 +80,15 @@ public sealed class GpuSampler : IDisposable
                 return;
             }
 
+            initialized = true;
+
             if (Nvml.GetCount(out var count) != Nvml.Success || count == 0)
             {
-                Nvml.Shutdown();
                 return;
             }
 
             if (Nvml.GetHandleByIndex(0, out var handle) != Nvml.Success)
             {
-                Nvml.Shutdown();
                 return;
             }
 
@@ -112,25 +114,77 @@ public sealed class GpuSampler : IDisposable
         catch (EntryPointNotFoundException)
         {
         }
+        finally
+        {
+            if (initialized && !_nvmlReady)
+            {
+                try
+                {
+                    Nvml.Shutdown();
+                }
+                catch
+                {
+                }
+            }
+        }
     }
 
     private GpuTelemetry? SampleNvml()
     {
         try
         {
-            Nvml.GetTemperature(_handle, Nvml.TemperatureGpu, out var temp);
-            Nvml.GetUtilization(_handle, out var util);
-            Nvml.GetPowerUsage(_handle, out var powerMw);
-            Nvml.GetPowerLimit(_handle, out var limitMw);
-            Nvml.GetPowerDefaultLimit(_handle, out var defaultMw);
-            Nvml.GetPowerLimitConstraints(_handle, out var minMw, out var maxMw);
-            Nvml.GetClockInfo(_handle, Nvml.ClockGraphics, out var coreMhz);
-            Nvml.GetClockInfo(_handle, Nvml.ClockMemory, out var memMhz);
+            var temperature = -1;
+            if (Nvml.GetTemperature(_handle, Nvml.TemperatureGpu, out var tempValue) == Nvml.Success)
+            {
+                temperature = (int)tempValue;
+            }
+
+            var utilization = -1;
+            if (Nvml.GetUtilization(_handle, out var utilValue) == Nvml.Success)
+            {
+                utilization = (int)utilValue.Gpu;
+            }
+
+            var powerWatts = -1.0;
+            if (Nvml.GetPowerUsage(_handle, out var powerValue) == Nvml.Success)
+            {
+                powerWatts = powerValue / 1000.0;
+            }
+
+            var limitWatts = -1.0;
+            if (Nvml.GetPowerLimit(_handle, out var limitValue) == Nvml.Success)
+            {
+                limitWatts = limitValue / 1000.0;
+            }
+
+            var defaultWatts = -1.0;
+            if (Nvml.GetPowerDefaultLimit(_handle, out var defaultValue) == Nvml.Success)
+            {
+                defaultWatts = defaultValue / 1000.0;
+            }
+
+            var maxWatts = -1.0;
+            if (Nvml.GetPowerLimitConstraints(_handle, out _, out var maxValue) == Nvml.Success)
+            {
+                maxWatts = maxValue / 1000.0;
+            }
+
+            var coreMhz = -1;
+            if (Nvml.GetClockInfo(_handle, Nvml.ClockGraphics, out var coreValue) == Nvml.Success)
+            {
+                coreMhz = (int)coreValue;
+            }
+
+            var memMhz = -1;
+            if (Nvml.GetClockInfo(_handle, Nvml.ClockMemory, out var memValue) == Nvml.Success)
+            {
+                memMhz = (int)memValue;
+            }
 
             ulong totalMb = 0;
             ulong usedMb = 0;
 
-            var memV2 = new Nvml.NvmlMemoryV2();
+            var memV2 = new Nvml.NvmlMemoryV2 { Version = Nvml.MemoryV2Version };
             if (Nvml.GetMemoryInfoV2(_handle, ref memV2) == Nvml.Success)
             {
                 totalMb = memV2.Total / 1024 / 1024;
@@ -145,16 +199,16 @@ public sealed class GpuSampler : IDisposable
             return new GpuTelemetry(
                 Name: _name,
                 DriverVersion: _driver,
-                TemperatureC: (int)temp,
-                UtilizationPercent: (int)util.Gpu,
+                TemperatureC: temperature,
+                UtilizationPercent: utilization,
                 MemoryTotalMb: (int)totalMb,
                 MemoryUsedMb: (int)usedMb,
-                PowerWatts: powerMw / 1000.0,
-                PowerLimitWatts: limitMw / 1000.0,
-                PowerDefaultWatts: defaultMw / 1000.0,
-                PowerMaxWatts: maxMw / 1000.0,
-                CoreClockMhz: (int)coreMhz,
-                MemClockMhz: (int)memMhz);
+                PowerWatts: powerWatts,
+                PowerLimitWatts: limitWatts,
+                PowerDefaultWatts: defaultWatts,
+                PowerMaxWatts: maxWatts,
+                CoreClockMhz: coreMhz,
+                MemClockMhz: memMhz);
         }
         catch
         {

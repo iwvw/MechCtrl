@@ -41,15 +41,18 @@ public sealed class CpuPowerSampler : IDisposable
 
     private const uint PdhFmtDouble = 0x00000200;
     private const double MaxReasonableWatts = 500.0;
+    private const int MaxStaleSamples = 3;
 
     private IntPtr _query;
     private IntPtr _counter;
     private bool _ready;
     private double _lastValidWatts;
+    private int _staleSamples;
     private readonly object _gate = new();
 
     public bool IsAvailable => _ready;
     public double LastWatts => _lastValidWatts;
+    public bool IsStale => _staleSamples >= MaxStaleSamples;
 
     public CpuPowerSampler()
     {
@@ -103,37 +106,47 @@ public sealed class CpuPowerSampler : IDisposable
     /// <summary>返回 CPU 封装功耗（瓦特）。不可用时返回 null。</summary>
     public double? Sample()
     {
-        try
+        lock (_gate)
         {
-            lock (_gate)
+            if (!_ready)
             {
-                if (!_ready)
-                {
-                    return null;
-                }
+                return null;
+            }
 
-                PdhCollectQueryData(_query);
+            try
+            {
+                if (PdhCollectQueryData(_query) != 0)
+                {
+                    return MarkStale();
+                }
 
                 if (PdhGetFormattedCounterValue(_counter, PdhFmtDouble, out _, out var value) != 0)
                 {
-                    return _lastValidWatts > 0 ? _lastValidWatts : null;
+                    return MarkStale();
                 }
 
                 var watts = value.DoubleValue / 1000.0;
 
                 if (watts <= 0 || watts > MaxReasonableWatts)
                 {
-                    return _lastValidWatts > 0 ? _lastValidWatts : null;
+                    return MarkStale();
                 }
 
                 _lastValidWatts = watts;
+                _staleSamples = 0;
                 return watts;
             }
+            catch
+            {
+                return MarkStale();
+            }
         }
-        catch
-        {
-            return _lastValidWatts > 0 ? _lastValidWatts : null;
-        }
+    }
+
+    private double? MarkStale()
+    {
+        _staleSamples++;
+        return _staleSamples <= MaxStaleSamples && _lastValidWatts > 0 ? _lastValidWatts : null;
     }
 
     public void Dispose()

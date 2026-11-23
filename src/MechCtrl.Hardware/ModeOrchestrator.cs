@@ -30,7 +30,7 @@ public sealed record PresetApplyResult(
     bool TurboOk,
     string Detail)
 {
-    public bool AnyFailure => !CpuOk || !GpuDbOk || !TurboOk;
+    public bool AnyFailure => !CpuOk || !GpuDbOk || !GpuOffsetOk || !TurboOk;
 }
 
 public sealed class ModeOrchestrator
@@ -62,10 +62,11 @@ public sealed class ModeOrchestrator
         try
         {
             var result = ApplyMode(mode);
-            return result.EcOk;
+            return result.EcOk && result.TurboOk;
         }
-        catch
+        catch (Exception ex)
         {
+            Log(new List<string> { $"按键应用模式失败: {ex.Message}" });
             return false;
         }
     }
@@ -256,23 +257,38 @@ public sealed class ModeOrchestrator
                 _cpu.SetMaxProcessorState(percent);
             }
 
+            var fanOk = true;
             if (profile.FanBoost is bool fan)
             {
-                var current = _ec.Read(EcRegisters.FanBoostClamp);
-                var target = fan
-                    ? (byte)(current | EcMasks.FanBoostClampBit)
-                    : (byte)(current & ~EcMasks.FanBoostClampBit);
+                _ec.ModifyMask(EcRegisters.FanBoostClamp, EcMasks.FanBoostClampBit, fan);
 
-                if (target != current)
+                var applied = (_ec.Read(EcRegisters.FanBoostClamp) & EcMasks.FanBoostClampBit) != 0;
+                if (applied != fan)
                 {
-                    _ec.Write(EcRegisters.FanBoostClamp, target);
+                    fanOk = false;
+                    notes.Add($"强冷未生效(期望 {(fan ? "开" : "关")})");
                 }
             }
 
-            var actual = _cpu.GetTurboBoost() == true;
             notes.Add(profile.Detail);
 
-            return profile.TurboBoost is null || actual == profile.TurboBoost;
+            var actualTurbo = _cpu.GetTurboBoost();
+            bool turboOk;
+            if (profile.TurboBoost is null)
+            {
+                turboOk = true;
+            }
+            else if (actualTurbo is null)
+            {
+                turboOk = false;
+                notes.Add("睿频状态未验证(读取失败)");
+            }
+            else
+            {
+                turboOk = actualTurbo.Value == profile.TurboBoost.Value;
+            }
+
+            return turboOk && fanOk;
         }
         catch (Exception ex)
         {
@@ -303,7 +319,8 @@ public sealed class ModeOrchestrator
     {
         if (!NvApi.SupportsClockOffsets)
         {
-            return false;
+            notes.Add("GPU 超频不适用");
+            return true;
         }
 
         if (preset.GpuCoreOffsetMhz == 0 && preset.GpuMemoryOffsetMhz == 0)

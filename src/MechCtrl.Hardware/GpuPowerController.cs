@@ -64,6 +64,11 @@ public sealed class GpuPowerController
 
     public GpuPowerState Apply(byte dbWatts, bool enabled = true)
     {
+        if (dbWatts == 0)
+        {
+            return Disable();
+        }
+
         var target = enabled ? Math.Clamp(dbWatts, MinDbWatts, MaxDbWatts) : (byte)0;
 
         var flag = ReadOrZero(EcRegisters.DbFlag1);

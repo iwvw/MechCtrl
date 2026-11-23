@@ -9,8 +9,6 @@ param(
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
-$platformArgs = @("-p:Platform=x64")
-$warnArgs = if ($WarnAsError) { @("-warnaserror") } else { @() }
 
 $projects = @(
     "src/MechCtrl.Hardware/MechCtrl.Hardware.csproj",
@@ -31,7 +29,9 @@ try {
     if (-not $SkipBuild) {
         foreach ($p in $projects) {
             Write-Host "[L1 build] $p" -ForegroundColor Cyan
-            dotnet build $p -c $Configuration @platformArgs @warnArgs --nologo -v m
+            $buildArgs = @("-c", $Configuration, "-p:Platform=x64", "--nologo", "-v", "m")
+            if ($WarnAsError) { $buildArgs += "-p:TreatWarningsAsErrors=true" }
+            dotnet build $p @buildArgs
             if ($LASTEXITCODE -ne 0) { $failures.Add("build:$p") }
         }
     }
@@ -42,7 +42,7 @@ try {
     if (-not $SkipTest) {
         if ($failures.Count -eq 0) {
             Write-Host "[L2 test] MechCtrl.Tests" -ForegroundColor Cyan
-            dotnet test "src/MechCtrl.Tests/MechCtrl.Tests.csproj" -c $Configuration @platformArgs --nologo
+            dotnet test "src/MechCtrl.Tests/MechCtrl.Tests.csproj" -c $Configuration -p:Platform=x64 --nologo
             if ($LASTEXITCODE -ne 0) { $failures.Add("test:MechCtrl.Tests") }
         }
         else {

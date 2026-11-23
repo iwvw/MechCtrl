@@ -99,6 +99,8 @@ public sealed class LiveMonitor : IDisposable
 
     public event Action? FirmwareResetDetected;
 
+    private const ushort CustomModeAddress = 0x0706;
+
     private byte _lastApOem;
     private long _lastResetTriggerMs;
 
@@ -176,7 +178,7 @@ public sealed class LiveMonitor : IDisposable
             EcRegisters.BatteryLimitUp,
             EcRegisters.BatteryLimitDown,
             EcRegisters.PlatformRealId,
-            0x0706,
+            CustomModeAddress,
             EcRegisters.AcRecovery,
             EcRegisters.CameraCutoff,
             EcRegisters.SupportByte1,
@@ -205,7 +207,7 @@ public sealed class LiveMonitor : IDisposable
                 {
                     Timestamp = DateTime.Now,
                     RawModeByte = b[0],
-                    Mode = DecodeMode(b[0]),
+                    Mode = PowerTelemetry.DecodeMode(b[0], b[1], b[13]),
                     FanBoostClamp = b[1],
                     FanBoost = (b[1] & EcMasks.FanBoostClampBit) != 0,
                     StatusByte = b[2],
@@ -239,7 +241,13 @@ public sealed class LiveMonitor : IDisposable
                     if (now - _lastResetTriggerMs > 3000)
                     {
                         _lastResetTriggerMs = now;
-                        FirmwareResetDetected?.Invoke();
+                        try
+                        {
+                            FirmwareResetDetected?.Invoke();
+                        }
+                        catch
+                        {
+                        }
                     }
                 }
                 _lastApOem = curAp;
@@ -335,9 +343,8 @@ public sealed class LiveMonitor : IDisposable
         lock (_snapshotLock)
         {
             _snapshot = mutate(_snapshot);
+            _dirty = true;
         }
-
-        _dirty = true;
     }
 
     private void PublishLoop(CancellationToken token)
@@ -346,16 +353,25 @@ public sealed class LiveMonitor : IDisposable
         {
             var started = Stopwatch.GetTimestamp();
 
-            if (_dirty)
+            LiveSnapshot? snapshot = null;
+            lock (_snapshotLock)
             {
-                _dirty = false;
-                LiveSnapshot snapshot;
-                lock (_snapshotLock)
+                if (_dirty)
                 {
+                    _dirty = false;
                     snapshot = _snapshot;
                 }
+            }
 
-                Updated?.Invoke(snapshot);
+            if (snapshot is not null)
+            {
+                try
+                {
+                    Updated?.Invoke(snapshot);
+                }
+                catch
+                {
+                }
             }
 
             SleepUntil(started, Effective(PublishInterval), token);
@@ -369,14 +385,14 @@ public sealed class LiveMonitor : IDisposable
 
         if (remaining > TimeSpan.Zero)
         {
-            token.WaitHandle.WaitOne(remaining);
+            try
+            {
+                token.WaitHandle.WaitOne(remaining);
+            }
+            catch (ObjectDisposedException)
+            {
+            }
         }
-    }
-
-    private static PowerMode DecodeMode(byte rawMode)
-    {
-        var bits = rawMode & 0x1E;
-        return (bits & EcMasks.SuperPerfBit) != 0 ? PowerMode.Turbo : PowerMode.Balance;
     }
 
     public void Dispose()

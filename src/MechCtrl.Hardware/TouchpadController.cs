@@ -64,7 +64,7 @@ public sealed class TouchpadController
         var adminFlowsOk = InvokeAdminFlows(enabled);
 
         // 2. 同步 PTP 注册表状态（供系统设置界面正确显示）
-        var regOk = WriteRegistry(enabled);
+        WriteRegistry(enabled);
 
         // 3. EC 同步（部分机型有物理指示灯）
         if (_ec is not null)
@@ -82,7 +82,7 @@ public sealed class TouchpadController
         }
 
         // 以管理流是否成功为准，注册表作为辅助
-        return adminFlowsOk || regOk;
+        return adminFlowsOk;
     }
 
     /// <summary>
@@ -159,7 +159,12 @@ public sealed class TouchpadController
             try
             {
                 using var created = Registry.CurrentUser.CreateSubKey(StatusKey, writable: true);
-                created?.SetValue("Enabled", enabled ? 1 : 0, RegistryValueKind.DWord);
+                if (created is null)
+                {
+                    return false;
+                }
+
+                created.SetValue("Enabled", enabled ? 1 : 0, RegistryValueKind.DWord);
                 return true;
             }
             catch

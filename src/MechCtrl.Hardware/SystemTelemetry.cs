@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace MechCtrl.Hardware;
@@ -39,22 +40,39 @@ public sealed record GpuTelemetry(
                 return null;
             }
 
-            var output = proc.StandardOutput.ReadToEnd();
-            proc.WaitForExit(3000);
+            var stdout = proc.StandardOutput.ReadToEndAsync();
+            var stderr = proc.StandardError.ReadToEndAsync();
+
+            if (!proc.WaitForExit(3000))
+            {
+                try
+                {
+                    proc.Kill(entireProcessTree: true);
+                }
+                catch
+                {
+                }
+
+                return null;
+            }
+
+            var output = stdout.GetAwaiter().GetResult();
+            _ = stderr.GetAwaiter().GetResult();
 
             if (proc.ExitCode != 0 || string.IsNullOrWhiteSpace(output))
             {
                 return null;
             }
 
-            var parts = output.Trim().Split(',');
+            var firstLine = output.Trim().Split('\n')[0].Trim();
+            var parts = firstLine.Split(',');
             if (parts.Length < 12)
             {
                 return null;
             }
 
-            static int Int(string s) => int.TryParse(s.Trim(), out var v) ? v : 0;
-            static double Dbl(string s) => double.TryParse(s.Trim(), out var v) ? v : 0;
+            static int Int(string s) => int.TryParse(s.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : 0;
+            static double Dbl(string s) => double.TryParse(s.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0;
 
             return new GpuTelemetry(
                 parts[0].Trim(),
@@ -89,13 +107,42 @@ public sealed record CpuInfo(string Name, int Cores, int LogicalProcessors, int 
 
             return new CpuInfo(
                 Regex.Replace(name, @"\s+", " ").Trim(),
-                Environment.ProcessorCount,
+                PhysicalCores(),
                 Environment.ProcessorCount,
                 key?.GetValue("~MHz") is int mhz ? mhz : 0);
         }
         catch
         {
             return null;
+        }
+    }
+
+    private static int PhysicalCores()
+    {
+        try
+        {
+            using var searcher = new System.Management.ManagementObjectSearcher(
+                @"root\CIMV2", "SELECT NumberOfCores FROM Win32_Processor");
+
+            var total = 0;
+
+            using var results = searcher.Get();
+            foreach (System.Management.ManagementObject mo in results)
+            {
+                using (mo)
+                {
+                    if (mo["NumberOfCores"] is not null)
+                    {
+                        total += Convert.ToInt32(mo["NumberOfCores"]);
+                    }
+                }
+            }
+
+            return total > 0 ? total : Environment.ProcessorCount;
+        }
+        catch
+        {
+            return Environment.ProcessorCount;
         }
     }
 }
@@ -111,6 +158,8 @@ public sealed record ThermalInfo(double MaxCelsius, string Zone)
 
             double max = 0;
             string zone = string.Empty;
+            double maxCpu = 0;
+            string cpuZone = string.Empty;
 
             using var results = searcher.Get();
             foreach (System.Management.ManagementObject mo in results)
@@ -119,12 +168,25 @@ public sealed record ThermalInfo(double MaxCelsius, string Zone)
                 {
                     var raw = Convert.ToDouble(mo["CurrentTemperature"]);
                     var celsius = raw / 10.0 - 273.15;
+                    var instance = mo["InstanceName"] as string ?? string.Empty;
+
                     if (celsius > max && celsius < 130)
                     {
                         max = celsius;
-                        zone = mo["InstanceName"] as string ?? string.Empty;
+                        zone = instance;
+                    }
+
+                    if (IsCpuZone(instance) && celsius > maxCpu && celsius < 130)
+                    {
+                        maxCpu = celsius;
+                        cpuZone = instance;
                     }
                 }
+            }
+
+            if (maxCpu > 0)
+            {
+                return new ThermalInfo(maxCpu, cpuZone);
             }
 
             return max > 0 ? new ThermalInfo(max, zone) : null;
@@ -134,4 +196,9 @@ public sealed record ThermalInfo(double MaxCelsius, string Zone)
             return null;
         }
     }
+
+    private static bool IsCpuZone(string instance) =>
+        instance.Contains("ECTZ", StringComparison.OrdinalIgnoreCase) ||
+        instance.Contains("TZ00", StringComparison.OrdinalIgnoreCase) ||
+        instance.Contains("CPU", StringComparison.OrdinalIgnoreCase);
 }

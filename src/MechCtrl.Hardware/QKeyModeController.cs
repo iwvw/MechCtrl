@@ -49,7 +49,7 @@ public sealed class QKeyModeController : IDisposable
     private readonly object _gate = new();
 
     private volatile PowerMode _uiMode;
-    private DateTime _lastKeyAt = DateTime.MinValue;
+    private long _lastKeyTicks;
 
     public event Action<PowerMode>? ModeChanged;
     public event Action<PowerMode>? KeyPressed;
@@ -84,8 +84,8 @@ public sealed class QKeyModeController : IDisposable
         }
 
         _listener.KeyPressed += OnKeyPressed;
-        _listener.Diagnostic += msg => Diagnostic?.Invoke(msg);
-        _listener.Error += ex => Error?.Invoke(ex);
+        _listener.Diagnostic += OnListenerDiagnostic;
+        _listener.Error += OnListenerError;
 
         _listener.Start();
     }
@@ -116,7 +116,33 @@ public sealed class QKeyModeController : IDisposable
     public void Stop()
     {
         _listener.KeyPressed -= OnKeyPressed;
+        _listener.Diagnostic -= OnListenerDiagnostic;
+        _listener.Error -= OnListenerError;
         _listener.Stop();
+    }
+
+    private void OnListenerDiagnostic(string message) => Diagnostic?.Invoke(message);
+
+    private void OnListenerError(Exception ex) => Error?.Invoke(ex);
+
+    private bool TryPassDebounce()
+    {
+        var now = DateTime.UtcNow.Ticks;
+        var window = KeyDebounce.Ticks;
+
+        while (true)
+        {
+            var last = Interlocked.Read(ref _lastKeyTicks);
+            if (now - last < window)
+            {
+                return false;
+            }
+
+            if (Interlocked.CompareExchange(ref _lastKeyTicks, now, last) == last)
+            {
+                return true;
+            }
+        }
     }
 
     private void OnKeyPressed(uint code)
@@ -128,41 +154,38 @@ public sealed class QKeyModeController : IDisposable
             return;
         }
 
-        var now = DateTime.UtcNow;
-        if ((now - _lastKeyAt) < KeyDebounce)
+        if (!TryPassDebounce())
         {
             Diagnostic?.Invoke($"去抖忽略 code={code}");
             return;
         }
 
-        _lastKeyAt = now;
-
         var current = _uiMode;
-        var isDc = SystemPowerInfo.Read().AcOnline;
-        var next = Cycle(current, isDc);
+        var isAc = SystemPowerInfo.Read().AcOnline;
+        var next = Cycle(current, isAc);
 
-        Diagnostic?.Invoke($"Q-Key code={code}  {Name(current)} → {Name(next)}  (DC={isDc})");
+        Diagnostic?.Invoke($"Q-Key code={code}  {Name(current)} → {Name(next)}  (AC={isAc})");
 
-        CommitMode(next, isDc, async: true);
+        CommitMode(next, isAc, async: true);
     }
 
     public void SimulateModeSwitch()
     {
-        _lastKeyAt = DateTime.UtcNow;
+        Interlocked.Exchange(ref _lastKeyTicks, DateTime.UtcNow.Ticks);
 
         var current = _uiMode;
-        var isDc = SystemPowerInfo.Read().AcOnline;
-        var next = Cycle(current, isDc);
+        var isAc = SystemPowerInfo.Read().AcOnline;
+        var next = Cycle(current, isAc);
 
-        Diagnostic?.Invoke($"模拟按键  {Name(current)} → {Name(next)}  (DC={isDc})");
+        Diagnostic?.Invoke($"模拟按键  {Name(current)} → {Name(next)}  (AC={isAc})");
 
-        CommitMode(next, isDc, async: false);
+        CommitMode(next, isAc, async: false);
     }
 
-    private void CommitMode(PowerMode next, bool isDc, bool async)
+    private void CommitMode(PowerMode next, bool isAc, bool async)
     {
         _uiMode = next;
-        SavePersistedMode(next, isDc);
+        SavePersistedMode(next, isAc);
 
         KeyPressed?.Invoke(next);
 
@@ -208,9 +231,9 @@ public sealed class QKeyModeController : IDisposable
         }
     }
 
-    private PowerMode Cycle(PowerMode current, bool isDc)
+    private PowerMode Cycle(PowerMode current, bool isAc)
     {
-        if (isDc || UnlockBatteryLimit)
+        if (isAc || UnlockBatteryLimit)
         {
             return current switch
             {
@@ -291,28 +314,19 @@ public sealed class QKeyModeController : IDisposable
 
     public void WriteCustomParameters(byte pl1, byte pl2, byte pl4, byte tcc)
     {
-        if (pl2 < pl1)
-        {
-            throw new InvalidOperationException($"PL2 ({pl2}W) 必须 ≥ PL1 ({pl1}W)");
-        }
-
-        if (pl4 < pl2 + 20)
-        {
-            throw new InvalidOperationException($"PL4 ({pl4}W) 必须 ≥ PL2 + 20W = {pl2 + 20}W");
-        }
+        ValidateCustom(pl1, pl2, pl4);
 
         lock (_gate)
         {
             AssertApExist();
 
-            _ec.Write(EcRegisters.CustomPl1, pl1);
-            _ec.Write(EcRegisters.CustomPl2, pl2);
-            _ec.Write(EcRegisters.CustomPl4, pl4);
-            _ec.Write(EcRegisters.CustomTcc, (byte)(0x80 | (tcc & 0x7F)));
+            _ec.Write(AddrCustomMode, 0x41);
+            WriteCustomWall(pl1, pl2, pl4, tcc);
+            WriteTrigger(0x20);
         }
     }
 
-    private void ApplyCustom(byte pl1, byte pl2, byte pl4, byte tcc)
+    private static void ValidateCustom(byte pl1, byte pl2, byte pl4)
     {
         if (pl2 < pl1)
         {
@@ -323,6 +337,21 @@ public sealed class QKeyModeController : IDisposable
         {
             throw new InvalidOperationException($"PL4 ({pl4}W) 必须 ≥ PL2 + 20W = {pl2 + 20}W");
         }
+    }
+
+    private void WriteCustomWall(byte pl1, byte pl2, byte pl4, byte tcc)
+    {
+        _ec.Write(EcRegisters.CustomPl4, pl4);
+        _ec.Write(EcRegisters.CustomTcc, (byte)(0x80 | (tcc & 0x7F)));
+        _ec.Write(EcRegisters.CustomPl2, pl2);
+        _ec.Write(EcRegisters.CustomPl1, pl1);
+    }
+
+    private void ApplyCustom(byte pl1, byte pl2, byte pl4, byte tcc)
+    {
+        ValidateCustom(pl1, pl2, pl4);
+
+        _ec.Write(AddrCustomMode, 0x41);
 
         SetQKeyWhite();
 
@@ -330,13 +359,9 @@ public sealed class QKeyModeController : IDisposable
         WriteModeIndex(0x10);
         _ec.Write(AddrTurboTrigger, 0x00);
 
-        _ec.Write(EcRegisters.CustomPl1, pl1);
-        _ec.Write(EcRegisters.CustomPl2, pl2);
-        _ec.Write(EcRegisters.CustomPl4, pl4);
-        _ec.Write(EcRegisters.CustomTcc, (byte)(0x80 | (tcc & 0x7F)));
-
+        WriteCustomWall(pl1, pl2, pl4, tcc);
         WriteTrigger(0x20);
-        _ec.Write(AddrCustomMode, 0x41);
+
         WriteFanIsolated(false);
         _ec.Write(EcRegisters.FanRampRate, 0x00);
 
@@ -400,7 +425,7 @@ public sealed class QKeyModeController : IDisposable
     public void SetMode(PowerMode mode, byte pl1 = 55, byte pl2 = 65, byte pl4 = 140, byte tcc = 5)
     {
         _uiMode = mode;
-        _lastKeyAt = DateTime.UtcNow;
+        Interlocked.Exchange(ref _lastKeyTicks, DateTime.UtcNow.Ticks);
         SavePersistedMode(mode, SystemPowerInfo.Read().AcOnline);
 
         ApplyMode(mode, pl1, pl2, pl4, tcc);
@@ -449,9 +474,24 @@ public sealed class QKeyModeController : IDisposable
             }
 
             using var doc = JsonDocument.Parse(File.ReadAllText(ConfigPath));
-            var value = doc.RootElement.GetProperty("power_mode").GetInt32();
+            var root = doc.RootElement;
 
-            return value is >= 1 and <= 4 ? (PowerMode)value : PowerMode.Balance;
+            var preferredKey = SystemPowerInfo.Read().AcOnline ? "power_mode_ac" : "power_mode_battery";
+            if (root.TryGetProperty(preferredKey, out var preferred)
+                && preferred.TryGetInt32(out var preferredValue)
+                && preferredValue is >= 1 and <= 4)
+            {
+                return (PowerMode)preferredValue;
+            }
+
+            if (root.TryGetProperty("power_mode", out var fallback)
+                && fallback.TryGetInt32(out var fallbackValue)
+                && fallbackValue is >= 1 and <= 4)
+            {
+                return (PowerMode)fallbackValue;
+            }
+
+            return PowerMode.Balance;
         }
         catch
         {
@@ -459,7 +499,7 @@ public sealed class QKeyModeController : IDisposable
         }
     }
 
-    private static void SavePersistedMode(PowerMode mode, bool isDc)
+    private static void SavePersistedMode(PowerMode mode, bool isAc)
     {
         try
         {
@@ -472,7 +512,7 @@ public sealed class QKeyModeController : IDisposable
             var payload = new Dictionary<string, object>
             {
                 ["power_mode"] = (int)mode,
-                [isDc ? "power_mode_ac" : "power_mode_battery"] = (int)mode,
+                [isAc ? "power_mode_ac" : "power_mode_battery"] = (int)mode,
             };
 
             File.WriteAllText(ConfigPath, JsonSerializer.Serialize(payload,
@@ -504,5 +544,6 @@ public sealed class QKeyModeController : IDisposable
     public void Dispose()
     {
         Stop();
+        _listener.Dispose();
     }
 }

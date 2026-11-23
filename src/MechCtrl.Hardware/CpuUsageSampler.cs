@@ -21,8 +21,17 @@ public sealed class CpuUsageSampler
     private ulong _prevKernel;
     private ulong _prevUser;
     private bool _hasPrevious;
+    private readonly object _gate = new();
 
     public double Sample()
+    {
+        lock (_gate)
+        {
+            return SampleCore();
+        }
+    }
+
+    private double SampleCore()
     {
         if (!GetSystemTimes(out var idle, out var kernel, out var user))
         {
@@ -91,16 +100,19 @@ public sealed class CpuFrequencySampler
         {
             var size = Marshal.SizeOf<ProcessorPowerInformation>();
             var count = Environment.ProcessorCount;
-            var buffer = Marshal.AllocCoTaskMem(size * count);
+            var bytes = size * count;
+            var buffer = Marshal.AllocCoTaskMem(bytes);
 
             try
             {
+                Marshal.Copy(new byte[bytes], 0, buffer, bytes);
+
                 var status = CallNtPowerInformation(
                     ProcessorInformation,
                     IntPtr.Zero,
                     0,
                     buffer,
-                    (uint)(size * count));
+                    (uint)bytes);
 
                 if (status != 0)
                 {

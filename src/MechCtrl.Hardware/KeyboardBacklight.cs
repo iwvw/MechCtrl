@@ -31,6 +31,7 @@ public sealed class KeyboardBacklight
     private const byte MaxRgbScale = 50;
 
     private readonly EcTransport _ec;
+    private bool _rainbowMode;
 
     public KeyboardBacklight(EcTransport ec)
     {
@@ -68,7 +69,7 @@ public sealed class KeyboardBacklight
         if (isOn)
         {
             target = (byte)(current & ~BitPowerDisable);
-            target = (byte)(target & MaskLowNibble);
+            target = (byte)(target & MaskLowNibble & ~BitSingleColorMode);
             target |= BrightnessToNibble(level);
         }
         else
@@ -135,6 +136,7 @@ public sealed class KeyboardBacklight
     {
         var trigger = _ec.Read(EcRegisters.TriggerByte);
         _ec.Write(EcRegisters.TriggerByte, (byte)((trigger & ~BitRainbowMode) | BitLatch));
+        _rainbowMode = false;
     }
 
     /// <summary>
@@ -166,7 +168,7 @@ public sealed class KeyboardBacklight
             Green: _ec.Read(AddrRgbGreen),
             Blue: _ec.Read(AddrRgbBlue),
             SingleColorMode: (raw & BitSingleColorMode) != 0,
-            RainbowMode: (_ec.Read(EcRegisters.TriggerByte) & BitRainbowMode) != 0);
+            RainbowMode: _rainbowMode);
     }
 }
 
