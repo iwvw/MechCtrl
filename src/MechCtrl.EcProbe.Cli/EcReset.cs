@@ -33,8 +33,14 @@ internal static class EcReset
             Console.WriteLine($"  - {step.Name}");
         }
 
-        if (!HasYes(args) && !Console.IsInputRedirected)
+        if (!HasYes(args))
         {
+            if (Console.IsInputRedirected)
+            {
+                Console.WriteLine("检测到非交互输入且未指定 --yes;危险写操作已取消(需显式 --yes)");
+                return 1;
+            }
+
             Console.Write("确认执行?(y/N) ");
             var answer = Console.ReadLine();
             if (!string.Equals(answer?.Trim(), "y", StringComparison.OrdinalIgnoreCase))
