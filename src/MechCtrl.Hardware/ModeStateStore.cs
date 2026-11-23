@@ -9,6 +9,8 @@ public sealed class ModeStateStore
         WriteIndented = true,
     };
 
+    private readonly object _gate = new();
+
     public static string Path => System.IO.Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "MechCtrl", "mode_state.json");
@@ -38,6 +40,10 @@ public sealed class ModeStateStore
                 store.ActivePresetKey = value;
             }
         }
+        catch (JsonException)
+        {
+            AtomicFile.MoveAside(Path);
+        }
         catch
         {
         }
@@ -47,26 +53,23 @@ public sealed class ModeStateStore
 
     public void SetActivePreset(string key)
     {
-        if (string.Equals(ActivePresetKey, key, StringComparison.OrdinalIgnoreCase))
+        lock (_gate)
         {
-            return;
-        }
+            if (string.Equals(ActivePresetKey, key, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
 
-        ActivePresetKey = key;
-        Save();
+            ActivePresetKey = key;
+            Save();
+        }
     }
 
     private void Save()
     {
         try
         {
-            var dir = System.IO.Path.GetDirectoryName(Path);
-            if (dir is not null && !Directory.Exists(dir))
-            {
-                Directory.CreateDirectory(dir);
-            }
-
-            File.WriteAllText(Path, JsonSerializer.Serialize(
+            AtomicFile.WriteAllText(Path, JsonSerializer.Serialize(
                 new { active_preset = ActivePresetKey }, Options));
         }
         catch

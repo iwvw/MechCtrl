@@ -60,8 +60,15 @@ internal static class SettingsStore
         DefaultIgnoreCondition = JsonIgnoreCondition.Never,
     };
 
+    private static readonly JsonDocumentOptions SalvageOptions = new()
+    {
+        AllowTrailingCommas = true,
+        CommentHandling = JsonCommentHandling.Skip,
+    };
+
     public static UiSettings Load()
     {
+        string json;
         try
         {
             if (!File.Exists(AppPaths.SettingsFile))
@@ -69,25 +76,110 @@ internal static class SettingsStore
                 return new UiSettings();
             }
 
-            var json = File.ReadAllText(AppPaths.SettingsFile);
-            return JsonSerializer.Deserialize<UiSettings>(json, Options) ?? new UiSettings();
+            json = File.ReadAllText(AppPaths.SettingsFile);
         }
         catch (Exception ex)
         {
-            Log.Warn($"settings load failed: {ex.Message}");
+            Log.Warn($"settings read failed: {ex.Message}");
             return new UiSettings();
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<UiSettings>(json, Options) ?? new UiSettings();
+        }
+        catch (JsonException ex)
+        {
+            Log.Warn($"settings parse failed, attempting salvage: {ex.Message}");
+            var salvaged = TrySalvage(json);
+            if (salvaged is null)
+            {
+                AtomicFile.MoveAside(AppPaths.SettingsFile);
+                return new UiSettings();
+            }
+
+            return salvaged;
         }
     }
 
+    private static UiSettings? TrySalvage(string json)
+    {
+        JsonDocument doc;
+        try
+        {
+            doc = JsonDocument.Parse(json, SalvageOptions);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        using (doc)
+        {
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            var s = new UiSettings
+            {
+                Backdrop = ReadString(root, nameof(UiSettings.Backdrop), "Mica"),
+                ShowTrayIcon = ReadBool(root, nameof(UiSettings.ShowTrayIcon), true),
+                CloseToTray = ReadBool(root, nameof(UiSettings.CloseToTray), true),
+                StartMinimized = ReadBool(root, nameof(UiSettings.StartMinimized), false),
+                SeenIntro = ReadBool(root, nameof(UiSettings.SeenIntro), false),
+                MiniPanelAutoHideMs = ReadInt(root, nameof(UiSettings.MiniPanelAutoHideMs), 4000),
+                ShowOsd = ReadBool(root, nameof(UiSettings.ShowOsd), true),
+                LastPage = ReadString(root, nameof(UiSettings.LastPage), "overview"),
+                MiniShowTelemetry = ReadBool(root, nameof(UiSettings.MiniShowTelemetry), true),
+                MiniShowBacklight = ReadBool(root, nameof(UiSettings.MiniShowBacklight), true),
+                MiniShowFanBoost = ReadBool(root, nameof(UiSettings.MiniShowFanBoost), true),
+                MiniShowTurbo = ReadBool(root, nameof(UiSettings.MiniShowTurbo), true),
+                LastPreset = ReadString(root, nameof(UiSettings.LastPreset), PowerPresets.Balanced),
+                BacklightConfigured = ReadBool(root, nameof(UiSettings.BacklightConfigured), false),
+                BacklightEnabled = ReadBool(root, nameof(UiSettings.BacklightEnabled), true),
+                BacklightLevel = ReadInt(root, nameof(UiSettings.BacklightLevel), 2),
+                BacklightRed = ReadByte(root, nameof(UiSettings.BacklightRed), 255),
+                BacklightGreen = ReadByte(root, nameof(UiSettings.BacklightGreen), 255),
+                BacklightBlue = ReadByte(root, nameof(UiSettings.BacklightBlue), 255),
+            };
+
+            return s;
+        }
+    }
+
+    private static string ReadString(JsonElement root, string name, string fallback) =>
+        root.TryGetProperty(name, out var e) && e.ValueKind == JsonValueKind.String && e.GetString() is string v
+            ? v
+            : fallback;
+
+    private static bool ReadBool(JsonElement root, string name, bool fallback) =>
+        root.TryGetProperty(name, out var e) && e.ValueKind is JsonValueKind.True or JsonValueKind.False
+            ? e.GetBoolean()
+            : fallback;
+
+    private static int ReadInt(JsonElement root, string name, int fallback) =>
+        root.TryGetProperty(name, out var e) && e.ValueKind == JsonValueKind.Number && e.TryGetInt32(out var v)
+            ? v
+            : fallback;
+
+    private static byte ReadByte(JsonElement root, string name, byte fallback) =>
+        root.TryGetProperty(name, out var e) && e.ValueKind == JsonValueKind.Number && e.TryGetUInt32(out var v) && v <= byte.MaxValue
+            ? (byte)v
+            : fallback;
+
     private static readonly object SaveGate = new();
     private static System.Threading.Timer? _debounce;
-    private static UiSettings? _pending;
+    private static string? _pending;
 
     public static void Save(UiSettings settings)
     {
+        var json = JsonSerializer.Serialize(settings, Options);
+
         lock (SaveGate)
         {
-            _pending = settings;
+            _pending = json;
             _debounce ??= new System.Threading.Timer(_ => Flush(), null,
                 Timeout.Infinite, Timeout.Infinite);
             _debounce.Change(400, Timeout.Infinite);
@@ -98,22 +190,22 @@ internal static class SettingsStore
 
     private static void Flush()
     {
-        UiSettings? settings;
+        string? json;
 
         lock (SaveGate)
         {
-            settings = _pending;
+            json = _pending;
             _pending = null;
         }
 
-        if (settings is null)
+        if (json is null)
         {
             return;
         }
 
         try
         {
-            File.WriteAllText(AppPaths.SettingsFile, JsonSerializer.Serialize(settings, Options));
+            AtomicFile.WriteAllText(AppPaths.SettingsFile, json);
         }
         catch (Exception ex)
         {

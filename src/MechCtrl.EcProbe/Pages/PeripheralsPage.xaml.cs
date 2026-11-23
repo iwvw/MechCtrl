@@ -226,17 +226,17 @@ public sealed partial class PeripheralsPage : Page
                 _session.Backlight.Apply(enabled, level, r, g, b);
                 var state = _session.Backlight.Read();
 
-                var s = App.Settings;
-                s.BacklightConfigured = true;
-                s.BacklightLevel = level;
-                s.BacklightEnabled = level > 0;
-                s.BacklightRed = r;
-                s.BacklightGreen = g;
-                s.BacklightBlue = b;
-                App.SaveSettings();
-
                 DispatcherQueue.TryEnqueue(() =>
                 {
+                    var s = App.Settings;
+                    s.BacklightConfigured = true;
+                    s.BacklightLevel = level;
+                    s.BacklightEnabled = level > 0;
+                    s.BacklightRed = r;
+                    s.BacklightGreen = g;
+                    s.BacklightBlue = b;
+                    App.SaveSettings();
+
                     BacklightRawText.Text =
                         $"BL 0x{state.Raw:X2} · RGB {state.Red}/{state.Green}/{state.Blue}";
                 });

@@ -20,9 +20,11 @@ public sealed record PowerPreset(
     bool FanBoost,
     bool IsBuiltin = false)
 {
+    [JsonIgnore]
     public string Summary =>
         $"PL1 {Pl1}W · PL2 {Pl2}W · PL4 {Pl4}W · TCC {Tcc}° · GPU DB {(GpuDbEnabled ? $"{GpuDbWatts}W" : "关")}";
 
+    [JsonIgnore]
     public string GlobalSummary =>
         $"睿频{(TurboBoost ? "开" : "关")} · 处理器上限 {MaxProcessorPercent}% · 强冷{(FanBoost ? "开" : "关")}";
 
@@ -146,6 +148,11 @@ public static class PowerPresets
             return list?.Where(p => !string.IsNullOrWhiteSpace(p.Key)).ToList()
                    ?? new List<PowerPreset>();
         }
+        catch (JsonException)
+        {
+            AtomicFile.MoveAside(StorePath);
+            return Array.Empty<PowerPreset>();
+        }
         catch
         {
             return Array.Empty<PowerPreset>();
@@ -154,18 +161,12 @@ public static class PowerPresets
 
     public static void SaveCustom(IEnumerable<PowerPreset> presets)
     {
-        var dir = Path.GetDirectoryName(StorePath);
-        if (dir is not null && !Directory.Exists(dir))
-        {
-            Directory.CreateDirectory(dir);
-        }
-
         var payload = presets
             .Where(p => !p.IsBuiltin)
             .Select(p => p with { IsBuiltin = false })
             .ToList();
 
-        File.WriteAllText(StorePath, JsonSerializer.Serialize(payload, JsonOptions));
+        AtomicFile.WriteAllText(StorePath, JsonSerializer.Serialize(payload, JsonOptions));
 
         lock (CacheGate)
         {
