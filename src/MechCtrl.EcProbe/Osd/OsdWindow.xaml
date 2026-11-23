@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="MechCtrl.EcProbe.Osd.OsdWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Grid x:Name="Root" Background="Transparent">
+        <Border x:Name="OsdBorder"
+                Background="Transparent"
+                BorderBrush="Transparent"
+                BorderThickness="1"
+                CornerRadius="8">
+            <Grid Padding="15,13" ColumnSpacing="11">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <FontIcon x:Name="OsdIcon"
+                          Grid.Column="0"
+                          FontSize="16"
+                          VerticalAlignment="Center"
+                          Glyph="&#xE706;" />
+
+                <TextBlock x:Name="ValueText"
+                           Grid.Column="1"
+                           MinWidth="60"
+                           TextAlignment="Right"
+                           VerticalAlignment="Center"
+                           FontSize="12"
+                           Visibility="Collapsed"
+                           Text="" />
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

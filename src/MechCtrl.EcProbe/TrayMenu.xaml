@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:tb="using:H.NotifyIcon">
+
+    <tb:TaskbarIcon
+        x:Key="MechCtrlTrayIcon"
+        IconSource="ms-appx:///Assets/tray-balanced.ico"
+        NoLeftClickDelay="True"
+        ToolTipText="MechCtrl"
+        Visibility="Collapsed">
+        <tb:TaskbarIcon.ContextFlyout>
+            <MenuFlyout AreOpenCloseAnimationsEnabled="True">
+                <MenuFlyoutItem x:Name="TrayStatusItem" FontSize="13" IsEnabled="False" Text="状态：未知">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon FontSize="12" Glyph="&#xE9D9;" />
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+
+                <MenuFlyoutSeparator />
+
+                <MenuFlyoutItem x:Name="TrayOpenItem" FontSize="13" Text="打开主界面">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon FontSize="14" Glyph="&#xE80F;" />
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+                <MenuFlyoutItem x:Name="TrayPanelItem" FontSize="13" Text="显示迷你面板">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon FontSize="14" Glyph="&#xE90B;" />
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+
+                <MenuFlyoutSeparator />
+
+                <MenuFlyoutSubItem x:Name="TrayModeMenu" FontSize="13" Text="功耗模式">
+                    <MenuFlyoutSubItem.Icon>
+                        <FontIcon FontSize="14" Glyph="&#xE945;" />
+                    </MenuFlyoutSubItem.Icon>
+                    <MenuFlyoutItem x:Name="TrayOfficeItem" FontSize="13" Text="办公">
+                        <MenuFlyoutItem.Icon>
+                            <FontIcon FontSize="14" Glyph="&#xE9D9;" />
+                        </MenuFlyoutItem.Icon>
+                    </MenuFlyoutItem>
+                    <MenuFlyoutItem x:Name="TrayBalanceItem" FontSize="13" Text="平衡">
+                        <MenuFlyoutItem.Icon>
+                            <FontIcon FontSize="14" Glyph="&#xE9D2;" />
+                        </MenuFlyoutItem.Icon>
+                    </MenuFlyoutItem>
+                    <MenuFlyoutItem x:Name="TrayTurboItem" FontSize="13" Text="狂暴">
+                        <MenuFlyoutItem.Icon>
+                            <FontIcon FontSize="14" Glyph="&#xE945;" />
+                        </MenuFlyoutItem.Icon>
+                    </MenuFlyoutItem>
+                    <MenuFlyoutItem x:Name="TrayCustomItem" FontSize="13" Text="自定义">
+                        <MenuFlyoutItem.Icon>
+                            <FontIcon FontSize="14" Glyph="&#xE713;" />
+                        </MenuFlyoutItem.Icon>
+                    </MenuFlyoutItem>
+                </MenuFlyoutSubItem>
+
+                <MenuFlyoutItem x:Name="TrayFanBoostItem" FontSize="13" Text="风扇强冷">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon FontSize="14" Glyph="&#xE9CA;" />
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+
+                <MenuFlyoutSeparator />
+
+                <MenuFlyoutItem x:Name="TraySettingsItem" FontSize="13" Text="设置">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon FontSize="14" Glyph="&#xE713;" />
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+                <MenuFlyoutItem x:Name="TrayExitItem" FontSize="13" Text="退出">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon FontSize="14" Glyph="&#xE7E8;" />
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+            </MenuFlyout>
+        </tb:TaskbarIcon.ContextFlyout>
+    </tb:TaskbarIcon>
+</ResourceDictionary>

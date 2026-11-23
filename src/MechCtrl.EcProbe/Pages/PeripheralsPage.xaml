@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="MechCtrl.EcProbe.Pages.PeripheralsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:MechCtrl.EcProbe.Controls"
+    xmlns:tk="using:CommunityToolkit.WinUI.Controls"
+    Style="{StaticResource PageRootStyle}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <controls:PageHeader Title="外设" Subtitle="键盘背光、触控板与电池充电" />
+
+        <ScrollViewer Grid.Row="1"
+                      Padding="36,0,36,0"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled"
+                      HorizontalScrollMode="Disabled"
+                      HorizontalContentAlignment="Stretch">
+            <StackPanel Padding="0,0,0,24" Spacing="{StaticResource SettingsCardSpacing}"
+                        HorizontalAlignment="Stretch">
+                
+
+                <tk:SettingsExpander Header="键盘背光" Description="单区 RGB，EC 直控">
+                    <tk:SettingsExpander.HeaderIcon>
+                        <FontIcon Glyph="&#xE765;" />
+                    </tk:SettingsExpander.HeaderIcon>
+                    <tk:SettingsExpander.Items>
+                        <tk:SettingsCard Header="亮度">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Content="关" Tag="0" Click="OnBacklightLevelClick" MinWidth="42" />
+                                <Button Content="1" Tag="1" Click="OnBacklightLevelClick" MinWidth="42" />
+                                <Button Content="2" Tag="2" Click="OnBacklightLevelClick" MinWidth="42" />
+                                <Button Content="3" Tag="3" Click="OnBacklightLevelClick" MinWidth="42" />
+                                <Button Content="4" Tag="4" Click="OnBacklightLevelClick" MinWidth="42" />
+                            </StackPanel>
+                        </tk:SettingsCard>
+
+                        <tk:SettingsCard Header="颜色">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Button Tag="255,0,0" AutomationProperties.Name="红色" Click="OnBacklightColorClick" Width="34" Height="26"
+                                        BorderThickness="0" Padding="0" CornerRadius="4"
+                                        Background="#EF4444" />
+                                <Button Tag="0,255,0" AutomationProperties.Name="绿色" Click="OnBacklightColorClick" Width="34" Height="26"
+                                        BorderThickness="0" Padding="0" CornerRadius="4"
+                                        Background="#22C55E" />
+                                <Button Tag="0,0,255" AutomationProperties.Name="蓝色" Click="OnBacklightColorClick" Width="34" Height="26"
+                                        BorderThickness="0" Padding="0" CornerRadius="4"
+                                        Background="#3B82F6" />
+                                <Button Tag="255,255,0" AutomationProperties.Name="黄色" Click="OnBacklightColorClick" Width="34" Height="26"
+                                        BorderThickness="0" Padding="0" CornerRadius="4"
+                                        Background="#EAB308" />
+                                <Button Tag="0,255,255" AutomationProperties.Name="青色" Click="OnBacklightColorClick" Width="34" Height="26"
+                                        BorderThickness="0" Padding="0" CornerRadius="4"
+                                        Background="#06B6D4" />
+                                <Button Tag="255,0,255" AutomationProperties.Name="品红" Click="OnBacklightColorClick" Width="34" Height="26"
+                                        BorderThickness="0" Padding="0" CornerRadius="4"
+                                        Background="#D946EF" />
+                                <Button Tag="255,255,255" AutomationProperties.Name="白色" Click="OnBacklightColorClick" Width="34" Height="26"
+                                        BorderThickness="0" Padding="0" CornerRadius="4"
+                                        Background="#F8FAFC" />
+                            </StackPanel>
+                        </tk:SettingsCard>
+
+                        <tk:SettingsCard Header="EC 回读">
+                            <TextBlock x:Name="BacklightRawText" Text="--"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </tk:SettingsCard>
+                    </tk:SettingsExpander.Items>
+                </tk:SettingsExpander>
+
+                <tk:SettingsCard Header="触控板" Description="通过系统设置接口切换">
+                    <tk:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE7F4;" />
+                    </tk:SettingsCard.HeaderIcon>
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <ToggleSwitch x:Name="TouchpadSwitch" OnContent="启用" OffContent="禁用"
+                                      Toggled="OnTouchpadToggled" MinWidth="0" />
+                        <TextBlock x:Name="TouchpadStatusText" Text="" VerticalAlignment="Center"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                </tk:SettingsCard>
+
+                <tk:SettingsExpander Header="电池充电" Description="限制满充以延长寿命">
+                    <tk:SettingsExpander.HeaderIcon>
+                        <FontIcon Glyph="&#xE83F;" />
+                    </tk:SettingsExpander.HeaderIcon>
+                    <tk:SettingsExpander.Items>
+                        <tk:SettingsCard Header="充电上限">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Content="满充 100%" Tag="100" Click="OnBatteryLimitClick" MinWidth="96" />
+                                <Button Content="日常 80%" Tag="80" Click="OnBatteryLimitClick" MinWidth="96" />
+                                <Button Content="长寿 60%" Tag="60" Click="OnBatteryLimitClick" MinWidth="96" />
+                            </StackPanel>
+                        </tk:SettingsCard>
+
+                        <tk:SettingsCard Header="状态">
+                            <TextBlock x:Name="BatteryStatusText" Text="--" TextWrapping="Wrap"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </tk:SettingsCard>
+                    </tk:SettingsExpander.Items>
+                </tk:SettingsExpander>
+
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Page>

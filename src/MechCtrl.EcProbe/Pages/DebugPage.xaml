@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="MechCtrl.EcProbe.Pages.DebugPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:MechCtrl.EcProbe.Controls"
+    xmlns:tk="using:CommunityToolkit.WinUI.Controls"
+    Style="{StaticResource PageRootStyle}">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <controls:PageHeader Title="调试" Subtitle="EC 寄存器、硬件信息与快照" />
+
+        <ScrollViewer Grid.Row="1"
+                      Padding="36,0,36,0"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled"
+                      HorizontalScrollMode="Disabled"
+                      HorizontalContentAlignment="Stretch">
+            <StackPanel Padding="0,0,0,24" Spacing="{StaticResource SettingsCardSpacing}"
+                        HorizontalAlignment="Stretch">
+                
+
+                <tk:SettingsExpander Header="EC 寄存器" IsExpanded="True">
+                    <tk:SettingsExpander.HeaderIcon>
+                        <FontIcon Glyph="&#xE9D9;" />
+                    </tk:SettingsExpander.HeaderIcon>
+                    <tk:SettingsExpander.Items>
+                        <tk:SettingsCard Header="MODE_INDEX / FAN_CLAMP">
+                            <TextBlock x:Name="RegModeClamp" Text="--"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </tk:SettingsCard>
+                        <tk:SettingsCard Header="TRIGGER / STATUS">
+                            <TextBlock x:Name="RegTriggerStatus" Text="--"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </tk:SettingsCard>
+                        <tk:SettingsCard Header="AP_OEM / CUSTOM">
+                            <TextBlock x:Name="RegApCustom" Text="--"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </tk:SettingsCard>
+                        <tk:SettingsCard Header="BAT_MODE / BAT_LIMIT">
+                            <TextBlock x:Name="RegBattery" Text="--"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </tk:SettingsCard>
+                        <tk:SettingsCard Header="AC_RECOVERY / CAMERA">
+                            <TextBlock x:Name="RegLed" Text="--"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </tk:SettingsCard>
+                        <tk:SettingsCard Header="SUPPORT / PLATFORM">
+                            <TextBlock x:Name="RegSupport" Text="--"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </tk:SettingsCard>
+                    </tk:SettingsExpander.Items>
+                </tk:SettingsExpander>
+
+                <tk:SettingsExpander Header="硬件信息">
+                    <tk:SettingsExpander.HeaderIcon>
+                        <FontIcon Glyph="&#xE770;" />
+                    </tk:SettingsExpander.HeaderIcon>
+                    <tk:SettingsExpander.Items>
+                        <tk:SettingsCard Header="机型">
+                            <TextBlock x:Name="IdentityText" Text="--"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </tk:SettingsCard>
+                        <tk:SettingsCard Header="EC 通道">
+                            <TextBlock x:Name="EcKindText" Text="--"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </tk:SettingsCard>
+                        <tk:SettingsCard Header="能力字节">
+                            <TextBlock x:Name="FlagsText" Text="--" TextWrapping="Wrap"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </tk:SettingsCard>
+                    </tk:SettingsExpander.Items>
+                </tk:SettingsExpander>
+
+                <tk:SettingsCard Header="工具" Description="导出完整 4096 地址快照到桌面">
+                    <tk:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE896;" />
+                    </tk:SettingsCard.HeaderIcon>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="导出 EC 快照" Click="OnDumpClick" />
+                        <Button Content="复位到平衡" Click="OnResetClick" />
+                    </StackPanel>
+                </tk:SettingsCard>
+
+                <TextBlock x:Name="StatusText" Text="" FontSize="12" Margin="4,4,0,0"
+                           TextWrapping="Wrap"
+                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Page>

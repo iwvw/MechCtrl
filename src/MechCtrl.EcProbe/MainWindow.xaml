@@ -1,0 +1,110 @@
+<Window
+    x:Class="MechCtrl.EcProbe.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:muxc="using:Microsoft.UI.Xaml.Controls"
+    xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
+    Title="MechCtrl">
+
+    <Grid x:Name="RootGrid" Background="Transparent">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="48" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid x:Name="AppTitleBar" Height="48" Padding="16,0,8,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition x:Name="SystemButtonsColumn" Width="138" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="10">
+                <Image x:Name="BrandIcon"
+                       Width="20"
+                       Height="20"
+                       Source="ms-appx:///Assets/app.png" />
+                <TextBlock Text="MechCtrl" FontWeight="SemiBold" />
+
+                <Border VerticalAlignment="Center"
+                        Padding="7,2"
+                        CornerRadius="4"
+                        Background="{ThemeResource ControlFillColorSecondaryBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1">
+                    <TextBlock x:Name="AppVersionText"
+                               VerticalAlignment="Center"
+                               FontSize="11"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               Text="v-" />
+                </Border>
+            </StackPanel>
+
+            <StackPanel Grid.Column="2"
+                        Orientation="Horizontal"
+                        Spacing="10"
+                        VerticalAlignment="Center">
+
+                <toolkit:Segmented x:Name="ModeSegmented"
+                                   MinHeight="0"
+                                   VerticalAlignment="Center"
+                                   IsHitTestVisible="True"
+                                   SelectionChanged="OnModeSegmentedChanged">
+                    <toolkit:SegmentedItem Content="办公" Tag="1"
+                                           ToolTipService.ToolTip="低功耗静音，关闭睿频" />
+                    <toolkit:SegmentedItem Content="平衡" Tag="2"
+                                           ToolTipService.ToolTip="性能与噪音平衡" />
+                    <toolkit:SegmentedItem Content="狂暴" Tag="3"
+                                           ToolTipService.ToolTip="满血性能，睿频开启" />
+                    <toolkit:SegmentedItem Content="自定义" Tag="4"
+                                           ToolTipService.ToolTip="自定义功耗墙" />
+                </toolkit:Segmented>
+            </StackPanel>
+        </Grid>
+
+        <muxc:NavigationView Grid.Row="1"
+                             x:Name="NavView"
+                             Background="Transparent"
+                             IsSettingsVisible="True"
+                             IsBackButtonVisible="Collapsed"
+                             PaneDisplayMode="Left"
+                             OpenPaneLength="132"
+                             IsPaneToggleButtonVisible="True">
+            <muxc:NavigationView.MenuItems>
+                <muxc:NavigationViewItem Content="概览" Tag="overview">
+                    <muxc:NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE80F;" />
+                    </muxc:NavigationViewItem.Icon>
+                </muxc:NavigationViewItem>
+                <muxc:NavigationViewItem Content="性能" Tag="performance">
+                    <muxc:NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE945;" />
+                    </muxc:NavigationViewItem.Icon>
+                </muxc:NavigationViewItem>
+                <muxc:NavigationViewItem Content="外设" Tag="peripherals">
+                    <muxc:NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE765;" />
+                    </muxc:NavigationViewItem.Icon>
+                </muxc:NavigationViewItem>
+                <muxc:NavigationViewItem Content="调试" Tag="debug">
+                    <muxc:NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE9D9;" />
+                    </muxc:NavigationViewItem.Icon>
+                </muxc:NavigationViewItem>
+            </muxc:NavigationView.MenuItems>
+
+            <Frame x:Name="NavFrame">
+                <Frame.ContentTransitions>
+                    <TransitionCollection>
+                        <NavigationThemeTransition>
+                            <NavigationThemeTransition.DefaultNavigationTransitionInfo>
+                                <EntranceNavigationTransitionInfo />
+                            </NavigationThemeTransition.DefaultNavigationTransitionInfo>
+                        </NavigationThemeTransition>
+                    </TransitionCollection>
+                </Frame.ContentTransitions>
+            </Frame>
+        </muxc:NavigationView>
+    </Grid>
+</Window>
