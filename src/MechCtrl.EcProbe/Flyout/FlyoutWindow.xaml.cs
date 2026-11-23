@@ -2,6 +2,7 @@ using MechCtrl.EcProbe.Services;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.Graphics;
 using WinRT.Interop;
@@ -67,8 +68,10 @@ public sealed partial class FlyoutWindow : Window
             App.Main?.ShowAndActivate();
         };
         Panel.LayoutHeightChanged += OnLayoutHeightChanged;
+        Panel.PointerEntered += (_, _) => RestartAutoHideTimer();
         Panel.PointerMoved += (_, _) => RestartAutoHideTimer();
         Panel.PointerPressed += (_, _) => RestartAutoHideTimer();
+        Panel.GotFocus += (_, _) => RestartAutoHideTimer();
         Panel.DragGestureStarted += OnDragStarted;
         Panel.DragGestureMoved += OnDragMoved;
         Panel.DragGestureEnded += OnDragEnded;
@@ -214,8 +217,14 @@ public sealed partial class FlyoutWindow : Window
         {
             timer.Stop();
 
-            if (!_wantVisible)
+            if (!_wantVisible || _closing)
             {
+                return;
+            }
+
+            if (IsCursorOverPanel() || IsFocusInsidePanel())
+            {
+                RestartAutoHideTimer();
                 return;
             }
 
@@ -223,6 +232,33 @@ public sealed partial class FlyoutWindow : Window
         };
 
         return timer;
+    }
+
+    private bool IsCursorOverPanel()
+    {
+        if (!WindowChrome.GetCursorPos(out var cursor))
+        {
+            return false;
+        }
+
+        var position = _appWindow.Position;
+        var size = _appWindow.Size;
+        return cursor.X >= position.X && cursor.X < position.X + size.Width
+            && cursor.Y >= position.Y && cursor.Y < position.Y + size.Height;
+    }
+
+    private bool IsFocusInsidePanel()
+    {
+        var focused = FocusManager.GetFocusedElement(Panel.XamlRoot) as DependencyObject;
+        for (var node = focused; node is not null; node = VisualTreeHelper.GetParent(node))
+        {
+            if (ReferenceEquals(node, Panel))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public void ApplyAutoHideSetting() => RestartAutoHideTimer();
