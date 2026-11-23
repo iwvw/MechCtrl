@@ -47,7 +47,9 @@ internal static class BacklightLab
         Console.WriteLine();
 
         var backup = Backup(ec);
+        using var guard = new EcRestoreGuard(ec, backup);
         Console.WriteLine($"已备份 {backup.Count} 个寄存器原值");
+        Console.WriteLine("  (按 Ctrl+C 中断会自动恢复备份)");
         Console.WriteLine();
         Console.WriteLine("准备就绪，按回车开始...");
         Console.ReadLine();

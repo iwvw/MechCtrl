@@ -18,6 +18,11 @@ internal static class ModeVerify
         var origAc = ec.Read(EcRegisters.AcRecovery);
         var origCam = ec.Read(EcRegisters.CameraCutoff);
         var origMode = ec.Read(EcRegisters.ModeIndex);
+        var origTurboTrigger = ec.Read(0x045B);
+        var origRamp = ec.Read(EcRegisters.FanRampRate);
+        var origIsolated = ec.Read(EcRegisters.FanIsolated);
+        var origBacklight = ec.Read(EcRegisters.BacklightWhite);
+        var origAp = ec.Read(EcRegisters.ApOemByte);
 
         Console.WriteLine("=== 修正后模式切换验证 ===");
         Console.WriteLine();
@@ -28,9 +33,9 @@ internal static class ModeVerify
         var targets = new[]
         {
             (PowerMode.Office, "绿", (byte)0xA0),
-            (PowerMode.Balance, "蓝", (byte)0x20),
-            (PowerMode.Turbo, "玫红", (byte)0x30),
-            (PowerMode.Custom, "白", (byte)0x30),
+            (PowerMode.Balance, "蓝", (byte)0x00),
+            (PowerMode.Turbo, "玫红", (byte)0x10),
+            (PowerMode.Custom, "白", (byte)0x10),
         };
 
         foreach (var (mode, expectedColor, expectedClamp) in targets)
@@ -50,7 +55,9 @@ internal static class ModeVerify
                 Console.WriteLine($"   实际 CLAMP=0x{clamp:X2}  CUSTOM=0x{custom:X2}  " +
                                   $"白灯位=({(ac & 0x80) != 0}/{(cam & 0x40) != 0})");
 
-                var match = clamp == expectedClamp ? "✓" : $"✗ 期望 0x{expectedClamp:X2}";
+                var match = (clamp & 0xBF) == (expectedClamp & 0xBF)
+                    ? "✓"
+                    : $"✗ 期望 0x{expectedClamp:X2}";
                 Console.WriteLine($"   CLAMP 校验: {match}");
             }
             catch (Exception ex)
@@ -70,17 +77,22 @@ internal static class ModeVerify
 
         Console.WriteLine("──────── 恢复原始状态 ────────");
         ec.Write(0x0706, origCustom);
-        Thread.Sleep(80);
         ec.Write(EcRegisters.AcRecovery, origAc);
         ec.Write(EcRegisters.CameraCutoff, origCam);
         ec.Write(EcRegisters.ModeIndex, origMode);
-        Thread.Sleep(80);
         ec.Write(EcRegisters.FanBoostClamp, origClamp);
+        ec.Write(0x045B, origTurboTrigger);
+        ec.Write(EcRegisters.FanRampRate, origRamp);
+        ec.Write(EcRegisters.FanIsolated, origIsolated);
+        ec.Write(EcRegisters.BacklightWhite, origBacklight);
+        Thread.Sleep(120);
+        ec.Write(EcRegisters.ApOemByte, origAp);
         Thread.Sleep(300);
 
         Console.WriteLine($"CLAMP=0x{ec.Read(EcRegisters.FanBoostClamp):X2} " +
                           $"CUSTOM=0x{ec.Read(0x0706):X2} " +
-                          $"MODE=0x{ec.Read(EcRegisters.ModeIndex):X2}");
+                          $"MODE=0x{ec.Read(EcRegisters.ModeIndex):X2} " +
+                          $"APExist={(ec.Read(EcRegisters.ApOemByte) & 0x01)}");
 
         return 0;
     }

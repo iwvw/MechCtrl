@@ -5,6 +5,11 @@ internal static class EcDump
     public static int Run(string[] args)
     {
         using var ec = EcTransport.Open();
+        if (!ec.IsAvailable)
+        {
+            Console.WriteLine("EC 不可用(需管理员)");
+            return 1;
+        }
 
         var regs = new (string Name, ushort Addr)[]
         {

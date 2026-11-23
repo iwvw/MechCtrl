@@ -24,6 +24,16 @@ internal sealed class TrayIconService : IDisposable
     private MenuFlyoutItem? _customItem;
     private MenuFlyoutItem? _fanBoostItem;
 
+    private RoutedEventHandler? _openHandler;
+    private RoutedEventHandler? _panelHandler;
+    private RoutedEventHandler? _settingsHandler;
+    private RoutedEventHandler? _exitHandler;
+    private RoutedEventHandler? _officeHandler;
+    private RoutedEventHandler? _balanceHandler;
+    private RoutedEventHandler? _turboHandler;
+    private RoutedEventHandler? _customHandler;
+    private RoutedEventHandler? _fanBoostHandler;
+
     private string _lastIconFile = "tray-balanced.ico";
 
     private Timer? _taskbarWatchdog;
@@ -93,47 +103,56 @@ internal sealed class TrayIconService : IDisposable
 
             if (_openItem is not null)
             {
-                _openItem.Click += (_, _) => OpenRequested?.Invoke();
+                _openHandler = (_, _) => OpenRequested?.Invoke();
+                _openItem.Click += _openHandler;
             }
 
             if (_panelItem is not null)
             {
-                _panelItem.Click += (_, _) => PanelRequested?.Invoke();
+                _panelHandler = (_, _) => PanelRequested?.Invoke();
+                _panelItem.Click += _panelHandler;
             }
 
             if (_settingsItem is not null)
             {
-                _settingsItem.Click += (_, _) => SettingsRequested?.Invoke();
+                _settingsHandler = (_, _) => SettingsRequested?.Invoke();
+                _settingsItem.Click += _settingsHandler;
             }
 
             if (_exitItem is not null)
             {
-                _exitItem.Click += (_, _) => ExitRequested?.Invoke();
+                _exitHandler = (_, _) => ExitRequested?.Invoke();
+                _exitItem.Click += _exitHandler;
             }
 
             if (_officeItem is not null)
             {
-                _officeItem.Click += (_, _) => ModeRequested?.Invoke(PowerMode.Office);
+                _officeHandler = (_, _) => ModeRequested?.Invoke(PowerMode.Office);
+                _officeItem.Click += _officeHandler;
             }
 
             if (_balanceItem is not null)
             {
-                _balanceItem.Click += (_, _) => ModeRequested?.Invoke(PowerMode.Balance);
+                _balanceHandler = (_, _) => ModeRequested?.Invoke(PowerMode.Balance);
+                _balanceItem.Click += _balanceHandler;
             }
 
             if (_turboItem is not null)
             {
-                _turboItem.Click += (_, _) => ModeRequested?.Invoke(PowerMode.Turbo);
+                _turboHandler = (_, _) => ModeRequested?.Invoke(PowerMode.Turbo);
+                _turboItem.Click += _turboHandler;
             }
 
             if (_customItem is not null)
             {
-                _customItem.Click += (_, _) => ModeRequested?.Invoke(PowerMode.Custom);
+                _customHandler = (_, _) => ModeRequested?.Invoke(PowerMode.Custom);
+                _customItem.Click += _customHandler;
             }
 
             if (_fanBoostItem is not null)
             {
-                _fanBoostItem.Click += (_, _) => FanBoostToggleRequested?.Invoke();
+                _fanBoostHandler = (_, _) => FanBoostToggleRequested?.Invoke();
+                _fanBoostItem.Click += _fanBoostHandler;
             }
         }
 
@@ -205,6 +224,7 @@ internal sealed class TrayIconService : IDisposable
                 icon.ForceCreate(enablesEfficiencyMode: false);
 
                 _lastIconFile = string.Empty;
+                _lastToolTip = string.Empty;
                 icon.Visibility = Visibility.Visible;
 
                 if (_lastState is { } state)
@@ -429,14 +449,85 @@ internal sealed class TrayIconService : IDisposable
         _taskbarWatchdog?.Dispose();
         _taskbarWatchdog = null;
 
-        if (_icon is null)
+        DetachMenuHandlers();
+
+        var icon = _icon;
+        _icon = null;
+        if (icon is null)
         {
             return;
         }
 
-        _icon.Visibility = Visibility.Collapsed;
-        _icon.Dispose();
-        _icon = null;
+        icon.Visibility = Visibility.Collapsed;
+
+        try
+        {
+            if (icon.TrayIcon.IsCreated)
+            {
+                _ = icon.TrayIcon.TryRemove();
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    private void DetachMenuHandlers()
+    {
+        if (_openItem is not null && _openHandler is not null)
+        {
+            _openItem.Click -= _openHandler;
+        }
+
+        if (_panelItem is not null && _panelHandler is not null)
+        {
+            _panelItem.Click -= _panelHandler;
+        }
+
+        if (_settingsItem is not null && _settingsHandler is not null)
+        {
+            _settingsItem.Click -= _settingsHandler;
+        }
+
+        if (_exitItem is not null && _exitHandler is not null)
+        {
+            _exitItem.Click -= _exitHandler;
+        }
+
+        if (_officeItem is not null && _officeHandler is not null)
+        {
+            _officeItem.Click -= _officeHandler;
+        }
+
+        if (_balanceItem is not null && _balanceHandler is not null)
+        {
+            _balanceItem.Click -= _balanceHandler;
+        }
+
+        if (_turboItem is not null && _turboHandler is not null)
+        {
+            _turboItem.Click -= _turboHandler;
+        }
+
+        if (_customItem is not null && _customHandler is not null)
+        {
+            _customItem.Click -= _customHandler;
+        }
+
+        if (_fanBoostItem is not null && _fanBoostHandler is not null)
+        {
+            _fanBoostItem.Click -= _fanBoostHandler;
+        }
+
+        _openHandler = null;
+        _panelHandler = null;
+        _settingsHandler = null;
+        _exitHandler = null;
+        _officeHandler = null;
+        _balanceHandler = null;
+        _turboHandler = null;
+        _customHandler = null;
+        _fanBoostHandler = null;
     }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]

@@ -10,6 +10,10 @@ internal static class SingleInstance
 {
     private static Mutex? _mutex;
     private static EventWaitHandle? _showEvent;
+    private static Thread? _listener;
+    private static CancellationTokenSource? _listenerCts;
+    private static readonly object Gate = new();
+    private static bool _disposed;
 
     private static string Identity
     {
@@ -38,41 +42,65 @@ internal static class SingleInstance
     {
         try
         {
-            _mutex = new Mutex(initiallyOwned: true, MutexName, out var createdNew);
-            if (createdNew)
+            lock (Gate)
             {
-                _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, EventName);
+                if (_disposed)
+                {
+                    return false;
+                }
+
+                var mutex = new Mutex(initiallyOwned: true, MutexName, out var createdNew);
+                if (!createdNew)
+                {
+                    mutex.Dispose();
+                    return false;
+                }
+
+                _mutex = mutex;
+
+                try
+                {
+                    _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, EventName);
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn($"single instance event create failed: {ex.Message}");
+                }
+
+                AppDomain.CurrentDomain.ProcessExit += (_, _) => Dispose();
                 return true;
             }
-
-            _mutex.Dispose();
-            _mutex = null;
-            return false;
         }
         catch (Exception ex)
         {
-            Log.Warn($"single instance mutex failed: {ex.Message}");
-            return true;
+            Log.Error(ex, "single instance mutex failed");
+            return false;
         }
     }
 
     public static void NotifyExisting()
     {
-        try
+        for (var attempt = 0; attempt < 10; attempt++)
         {
-            if (EventWaitHandle.TryOpenExisting(EventName, out var handle))
+            try
             {
-                using (handle)
+                if (EventWaitHandle.TryOpenExisting(EventName, out var handle))
                 {
-                    handle.Set();
-                }
+                    using (handle)
+                    {
+                        handle.Set();
+                    }
 
-                return;
+                    return;
+                }
             }
-        }
-        catch (Exception ex)
-        {
-            Log.Warn($"single instance notify failed: {ex.Message}");
+            catch (Exception ex)
+            {
+                Log.Warn($"single instance notify failed: {ex.Message}");
+                break;
+            }
+
+            Thread.Sleep(50);
         }
 
         ActivateByWindow();
@@ -80,37 +108,127 @@ internal static class SingleInstance
 
     public static void Listen(Action show)
     {
-        var signal = _showEvent;
+        lock (Gate)
+        {
+            if (_disposed || _listener is not null)
+            {
+                return;
+            }
+
+            try
+            {
+                var signal = _showEvent;
+                if (signal is null)
+                {
+                    signal = new EventWaitHandle(false, EventResetMode.AutoReset, EventName);
+                    _showEvent = signal;
+                }
+
+                var cts = new CancellationTokenSource();
+                _listenerCts = cts;
+
+                var listener = new Thread(() => ListenLoop(signal, show, cts.Token))
+                {
+                    IsBackground = true,
+                    Name = "MechCtrl.SingleInstance",
+                };
+
+                _listener = listener;
+                listener.Start();
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"single instance listener start failed: {ex.Message}");
+            }
+        }
+    }
+
+    private static void ListenLoop(EventWaitHandle signal, Action show, CancellationToken token)
+    {
+        var waits = new WaitHandle[] { signal, token.WaitHandle };
+
+        while (!token.IsCancellationRequested)
+        {
+            try
+            {
+                var index = WaitHandle.WaitAny(waits);
+                if (index != 0)
+                {
+                    return;
+                }
+
+                show();
+            }
+            catch (ObjectDisposedException)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"single instance listener failed: {ex.Message}");
+            }
+        }
+    }
+
+    public static void Dispose()
+    {
+        Thread? listener;
+        CancellationTokenSource? cts;
+        EventWaitHandle? showEvent;
+        Mutex? mutex;
+
+        lock (Gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            listener = _listener;
+            _listener = null;
+            cts = _listenerCts;
+            _listenerCts = null;
+            showEvent = _showEvent;
+            _showEvent = null;
+            mutex = _mutex;
+            _mutex = null;
+        }
 
         try
         {
-            signal ??= new EventWaitHandle(false, EventResetMode.AutoReset, EventName);
+            cts?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
 
-            var thread = new Thread(() =>
+        try
+        {
+            if (listener is not null && listener.IsAlive && listener != Thread.CurrentThread)
             {
-                while (true)
-                {
-                    try
-                    {
-                        signal.WaitOne();
-                        show();
-                    }
-                    catch (Exception ex)
-                    {
-                        Log.Warn($"single instance listener failed: {ex.Message}");
-                    }
-                }
-            })
-            {
-                IsBackground = true,
-                Name = "MechCtrl.SingleInstance",
-            };
-
-            thread.Start();
+                listener.Join(1000);
+            }
         }
         catch (Exception ex)
         {
-            Log.Warn($"single instance listener start failed: {ex.Message}");
+            Log.Warn($"single instance listener stop failed: {ex.Message}");
+        }
+
+        SafeDispose("listener cts", cts);
+        SafeDispose("show event", showEvent);
+        SafeDispose("mutex", mutex);
+    }
+
+    private static void SafeDispose(string stage, IDisposable? disposable)
+    {
+        try
+        {
+            disposable?.Dispose();
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"single instance dispose failed ({stage}): {ex.Message}");
         }
     }
 

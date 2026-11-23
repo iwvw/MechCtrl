@@ -60,8 +60,11 @@ internal sealed class WindowSlider : IDisposable
     private bool _easeIn;
     private Action? _onCompleted;
     private int _generation;
+    private int _disposeState;
     private volatile bool _hasRequest;
     private volatile bool _disposed;
+
+    private static int _timerResRaised;
 
     public WindowSlider(IntPtr hwnd, DispatcherQueue dispatcher)
     {
@@ -107,65 +110,87 @@ internal sealed class WindowSlider : IDisposable
 
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _disposeState, 1) == 1)
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            _generation++;
+            _hasRequest = false;
+            _onCompleted = null;
+        }
+
         _disposed = true;
         _signal.Set();
-        _worker.Join(500);
-        _signal.Dispose();
+
+        if (_worker.Join(500))
+        {
+            _signal.Dispose();
+        }
     }
 
     private void WorkerLoop()
     {
-        while (!_disposed)
+        try
         {
-            if (!_hasRequest)
+            while (!_disposed)
             {
-                _signal.WaitOne(250);
-                continue;
-            }
-
-            RectInt32 to;
-            int durationMs;
-            int generation;
-            bool easeIn;
-            Action? onCompleted;
-
-            lock (_gate)
-            {
-                if (!_hasRequest || _disposed)
+                if (!_hasRequest)
                 {
+                    _signal.WaitOne(250);
                     continue;
                 }
 
-                to = _to;
-                durationMs = _durationMs;
-                easeIn = _easeIn;
-                generation = _generation;
-                onCompleted = _onCompleted;
-            }
+                RectInt32 to;
+                int durationMs;
+                int generation;
+                bool easeIn;
+                Action? onCompleted;
 
-            var finished = RunAnimation(generation, to, durationMs, easeIn);
-
-            if (!finished)
-            {
-                _signal.Reset();
-                continue;
-            }
-
-            lock (_gate)
-            {
-                if (generation != _generation)
+                lock (_gate)
                 {
+                    if (!_hasRequest || _disposed)
+                    {
+                        continue;
+                    }
+
+                    to = _to;
+                    durationMs = _durationMs;
+                    easeIn = _easeIn;
+                    generation = _generation;
+                    onCompleted = _onCompleted;
+                }
+
+                var finished = RunAnimation(generation, to, durationMs, easeIn);
+
+                if (!finished)
+                {
+                    _signal.Reset();
                     continue;
                 }
 
-                _hasRequest = false;
-                _onCompleted = null;
-            }
+                lock (_gate)
+                {
+                    if (generation != _generation)
+                    {
+                        continue;
+                    }
 
-            if (onCompleted is not null)
-            {
-                _ = _dispatcher.TryEnqueue(() => onCompleted());
+                    _hasRequest = false;
+                    _onCompleted = null;
+                }
+
+                if (onCompleted is not null)
+                {
+                    _ = _dispatcher.TryEnqueue(() => onCompleted());
+                }
             }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"slide worker stopped: {ex.Message}");
         }
     }
 
@@ -186,13 +211,13 @@ internal sealed class WindowSlider : IDisposable
 
         if (Math.Abs(dx) < 1 && Math.Abs(dy) < 1 && Math.Abs(dw) < 1 && Math.Abs(dh) < 1)
         {
-            ApplyFrame(to, false, sizeFixed);
+            ApplyFrame(to, true, sizeFixed);
             return true;
         }
 
         if (durationMs <= 0)
         {
-            ApplyFrame(to, false, sizeFixed);
+            ApplyFrame(to, true, sizeFixed);
             return true;
         }
 
@@ -205,51 +230,53 @@ internal sealed class WindowSlider : IDisposable
         var ratio = reference > 0 ? Math.Min(1.0, distance / reference) : 1.0;
         var effective = Math.Clamp((int)Math.Round(durationMs * ratio), MinDurationMs, durationMs);
 
-        _ = timeBeginPeriod(1);
-        try
-        {
-            var clock = Stopwatch.StartNew();
-            var frame = 0;
+        EnsureTimerResolution();
 
-            while (true)
+        var clock = Stopwatch.StartNew();
+        var frame = 0;
+
+        while (true)
+        {
+            lock (_gate)
             {
-                lock (_gate)
+                if (generation != _generation || _disposed)
                 {
-                    if (generation != _generation || _disposed)
-                    {
-                        return false;
-                    }
+                    return false;
                 }
-
-                var elapsed = clock.Elapsed.TotalMilliseconds;
-                var progress = elapsed / effective;
-
-                if (progress >= 1.0)
-                {
-                    ApplyFrame(to, false, sizeFixed);
-                    return true;
-                }
-
-                var eased = easeIn ? SlideMath.EaseInQuad(progress) : SlideMath.EaseOutCubic(progress);
-
-                var rect = new RectInt32(
-                    (int)Math.Round(from.X + dx * eased),
-                    (int)Math.Round(from.Y + dy * eased),
-                    (int)Math.Round(from.Width + dw * eased),
-                    (int)Math.Round(from.Height + dh * eased));
-
-                ApplyFrame(rect, true, sizeFixed);
-
-                frame++;
-                var nextDeadline = Math.Min(effective, frame * FrameIntervalMs);
-                var wait = nextDeadline - clock.Elapsed.TotalMilliseconds;
-
-                Thread.Sleep(wait > 1.0 ? (int)Math.Round(wait) : 1);
             }
+
+            var elapsed = clock.Elapsed.TotalMilliseconds;
+            var progress = elapsed / effective;
+
+            if (progress >= 1.0)
+            {
+                ApplyFrame(to, true, sizeFixed);
+                return true;
+            }
+
+            var eased = easeIn ? SlideMath.EaseInQuad(progress) : SlideMath.EaseOutCubic(progress);
+
+            var rect = new RectInt32(
+                (int)Math.Round(from.X + dx * eased),
+                (int)Math.Round(from.Y + dy * eased),
+                (int)Math.Round(from.Width + dw * eased),
+                (int)Math.Round(from.Height + dh * eased));
+
+            ApplyFrame(rect, true, sizeFixed);
+
+            frame++;
+            var nextDeadline = Math.Min(effective, frame * FrameIntervalMs);
+            var wait = nextDeadline - clock.Elapsed.TotalMilliseconds;
+
+            Thread.Sleep(wait > 1.0 ? (int)Math.Round(wait) : 1);
         }
-        finally
+    }
+
+    private static void EnsureTimerResolution()
+    {
+        if (Interlocked.Exchange(ref _timerResRaised, 1) == 0)
         {
-            _ = timeEndPeriod(1);
+            _ = timeBeginPeriod(1);
         }
     }
 
@@ -275,7 +302,4 @@ internal sealed class WindowSlider : IDisposable
 
     [DllImport("winmm.dll")]
     private static extern uint timeBeginPeriod(uint uPeriod);
-
-    [DllImport("winmm.dll")]
-    private static extern uint timeEndPeriod(uint uPeriod);
 }

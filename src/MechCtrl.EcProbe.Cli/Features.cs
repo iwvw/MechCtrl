@@ -19,17 +19,19 @@ internal static class Features
                 ReadAll(ec);
                 break;
             case "cpu":
-                CpuTest(ec, args.Skip(1).ToArray());
-                break;
+                return CpuTest(ec, args.Skip(1).ToArray());
             case "fan":
                 FanTest(ec, args.Skip(1).ToArray());
                 break;
             case "battery":
-                BatteryTest(ec, args.Skip(1).ToArray());
-                break;
+                return BatteryTest(ec, args.Skip(1).ToArray());
             case "touchpad":
                 TouchpadTest(ec, args.Skip(1).ToArray());
                 break;
+            default:
+                Console.WriteLine($"未知子命令: {cmd}");
+                Console.WriteLine("用法: feat [read|cpu|fan|battery|touchpad]");
+                return 2;
         }
 
         return 0;
@@ -91,7 +93,7 @@ internal static class Features
         Console.WriteLine($"  综合判定      {touchpad.IsEnabled}  ({touchpad.Description})");
     }
 
-    private static void CpuTest(EcTransport ec, string[] args)
+    private static int CpuTest(EcTransport ec, string[] args)
     {
         var ctrl = new CpuFrequencyController();
 
@@ -100,7 +102,7 @@ internal static class Features
             var s = ctrl.ReadState();
             Console.WriteLine($"睿频={FormatBool(s.TurboEnabled)}  最大状态={s.MaxProcessorPercent}%  " +
                               $"当前={s.CurrentMhz:F0}MHz / {s.HardwareMaxMhz}MHz");
-            return;
+            return 0;
         }
 
         switch (args[0])
@@ -111,8 +113,13 @@ internal static class Features
             case "turbo-on":
                 Console.WriteLine($"开启睿频... 结果={ctrl.SetTurboBoost(true)}");
                 break;
-            case "max" when args.Length > 1:
-                var pct = int.Parse(args[1]);
+            case "max":
+                if (args.Length < 2 || !int.TryParse(args[1], out var pct) || pct is < 0 or > 100)
+                {
+                    Console.WriteLine("用法: feat cpu max <百分比 0-100>");
+                    return 2;
+                }
+
                 Console.WriteLine($"设置最大状态 {pct}%... 结果={ctrl.SetMaxProcessorState(pct)}");
                 break;
             case "restore":
@@ -120,7 +127,13 @@ internal static class Features
                 ctrl.SetTurboBoost(true);
                 ctrl.SetMaxProcessorState(100);
                 break;
+            default:
+                Console.WriteLine($"未知子命令: {args[0]}");
+                Console.WriteLine("用法: feat cpu [turbo-on|turbo-off|max <百分比>|restore]");
+                return 2;
         }
+
+        return 0;
     }
 
     private static void FanTest(EcTransport ec, string[] args)
@@ -173,7 +186,7 @@ internal static class Features
         }
     }
 
-    private static void BatteryTest(EcTransport ec, string[] args)
+    private static int BatteryTest(EcTransport ec, string[] args)
     {
         var ctrl = new BatteryLimitController(ec);
 
@@ -182,13 +195,18 @@ internal static class Features
             var s = ctrl.Read();
             Console.WriteLine($"上限={s.LimitUp}%  模式={s.ModeDescription}  电量={s.ChargePercent}%  " +
                               $"充电中={s.Charging}  生效={s.LimitEnforced}");
-            return;
+            return 0;
         }
 
         switch (args[0])
         {
-            case "set" when args.Length > 1:
-                var limit = byte.Parse(args[1]);
+            case "set":
+                if (args.Length < 2 || !byte.TryParse(args[1], out var limit) || limit is not (60 or 80 or 100))
+                {
+                    Console.WriteLine("用法: feat battery set <60|80|100>");
+                    return 2;
+                }
+
                 Console.WriteLine($"设置充电上限 {limit}%...");
                 var ok = ctrl.SetLimit(limit);
                 var after = ctrl.Read();
@@ -198,7 +216,14 @@ internal static class Features
             case "restore":
                 Console.WriteLine($"恢复满充... 结果={ctrl.RestoreFullCharge()}");
                 break;
+
+            default:
+                Console.WriteLine($"未知子命令: {args[0]}");
+                Console.WriteLine("用法: feat battery [set <60|80|100>|restore]");
+                return 2;
         }
+
+        return 0;
     }
 
     private static void TouchpadTest(EcTransport ec, string[] args)

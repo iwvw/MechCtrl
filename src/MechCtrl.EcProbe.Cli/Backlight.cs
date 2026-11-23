@@ -81,9 +81,11 @@ internal static class Backlight
     private static void TryLevels(EcTransport ec)
     {
         Console.WriteLine("=== 键盘背光逐档测试 ===");
-        Console.WriteLine("每个候选寄存器依次写入 0→1→2→3→4，每次停留 1.5 秒。");
+        Console.WriteLine("每个候选寄存器依次写入 0→1→2→3→4，每次写入后锁存 TRIGGER_BYTE |= 0x20，停留 1.5 秒。");
         Console.WriteLine("请盯着键盘背光，记录哪个寄存器、哪个档位让灯亮/变亮。");
         Console.WriteLine();
+
+        using var guard = new EcRestoreGuard(ec, Snapshot(ec));
 
         foreach (var (name, addr, levels) in Candidates)
         {
@@ -93,12 +95,14 @@ internal static class Backlight
             foreach (var level in levels)
             {
                 ec.Write(addr, level);
+                Latch(ec);
                 Thread.Sleep(1500);
                 Console.Write($"  写入 0x{level:X2} (回读 0x{ec.Read(addr):X2})  ");
                 Console.WriteLine();
             }
 
             ec.Write(addr, orig);
+            Latch(ec);
             Thread.Sleep(300);
             Console.WriteLine($"  已恢复 0x{orig:X2}");
             Console.WriteLine();
@@ -110,8 +114,10 @@ internal static class Backlight
     private static void SweepAll(EcTransport ec)
     {
         Console.WriteLine("=== 单寄存器粗扫 ===");
-        Console.WriteLine("对每个候选写入 0x02，停留 2 秒，观察背光是否点亮。");
+        Console.WriteLine("对每个候选写入 0x02，锁存后停留 2 秒，观察背光是否点亮。");
         Console.WriteLine();
+
+        using var guard = new EcRestoreGuard(ec, Snapshot(ec));
 
         foreach (var (name, addr, _) in Candidates)
         {
@@ -119,13 +125,32 @@ internal static class Backlight
             Console.WriteLine($">>> {name}  原始=0x{orig:X2}  写入 0x02，观察 2 秒...");
 
             ec.Write(addr, 0x02);
+            Latch(ec);
             Thread.Sleep(2000);
 
             ec.Write(addr, orig);
+            Latch(ec);
             Thread.Sleep(400);
             Console.WriteLine($"    已恢复 0x{ec.Read(addr):X2}");
             Console.WriteLine();
         }
+    }
+
+    private static Dictionary<ushort, byte> Snapshot(EcTransport ec)
+    {
+        var dict = new Dictionary<ushort, byte>();
+        foreach (var (_, addr, _) in Candidates)
+        {
+            dict[addr] = ec.Read(addr);
+        }
+
+        return dict;
+    }
+
+    private static void Latch(EcTransport ec)
+    {
+        var trig = ec.Read(EcRegisters.TriggerByte);
+        ec.Write(EcRegisters.TriggerByte, (byte)((trig & ~0x80) | 0x20));
     }
 
     private static void Restore(EcTransport ec)

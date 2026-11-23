@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
+using System.Runtime.CompilerServices;
 using Windows.UI;
 
 namespace MechCtrl.EcProbe.Services;
@@ -54,7 +55,7 @@ public static class GhostHover
         Apply(sender, hover: true, pressed: false);
 
     private static void OnExited(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e) =>
-        Apply(sender, hover: false, pressed: false);
+        Reset(sender);
 
     private static void OnPressed(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e) =>
         Apply(sender, hover: true, pressed: true);
@@ -80,6 +81,8 @@ public static class GhostHover
             return;
         }
 
+        EnsureCaptured(control);
+
         var dark = control.ActualTheme == ElementTheme.Dark;
         var color = pressed
             ? (dark ? PressedDark : PressedLight)
@@ -87,6 +90,49 @@ public static class GhostHover
 
         control.Background = new SolidColorBrush(color);
     }
+
+    private static void Reset(object sender)
+    {
+        if (sender is not Control control)
+        {
+            return;
+        }
+
+        if (control is ToggleButton { IsChecked: true })
+        {
+            return;
+        }
+
+        if (States.TryGetValue(control, out var state) && state.Captured)
+        {
+            control.Background = state.Original;
+            state.Captured = false;
+            state.Original = null;
+            return;
+        }
+
+        control.Background = Transparent;
+    }
+
+    private static void EnsureCaptured(Control control)
+    {
+        var state = States.GetOrCreateValue(control);
+        if (state.Captured)
+        {
+            return;
+        }
+
+        state.Original = control.Background;
+        state.Captured = true;
+    }
+
+    private sealed class HoverState
+    {
+        public Brush? Original;
+        public bool Captured;
+    }
+
+    private static readonly ConditionalWeakTable<Control, HoverState> States = new();
 }
 
 internal static class ThemeBrushes

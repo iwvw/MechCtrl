@@ -26,6 +26,11 @@ internal static class GpuProbe
             case "db":
                 DbTest(ec);
                 break;
+
+            default:
+                Console.WriteLine($"未知子命令: {cmd}");
+                Console.WriteLine("用法: gpu [read|scan|db]");
+                return 2;
         }
 
         return 0;

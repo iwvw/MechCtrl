@@ -24,16 +24,8 @@ public sealed partial class SpacedStackPanel : Panel
         }
     }
 
-    private static bool IsParticipating(UIElement child)
-    {
-        if (child.Visibility == Visibility.Collapsed)
-        {
-            return false;
-        }
-
-        var size = child.DesiredSize;
-        return size.Height > 0.01 || size.Width > 0.01;
-    }
+    private static bool IsParticipating(UIElement child) =>
+        child.Visibility != Visibility.Collapsed;
 
     protected override Size MeasureOverride(Size availableSize)
     {

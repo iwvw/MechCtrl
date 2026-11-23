@@ -52,6 +52,7 @@ public sealed partial class SettingsPage : Page
     private async Task LoadStartupStateAsync()
     {
         _startupBusy = true;
+        StartupSwitch.IsEnabled = false;
 
         try
         {
@@ -60,6 +61,7 @@ public sealed partial class SettingsPage : Page
         }
         finally
         {
+            StartupSwitch.IsEnabled = true;
             _startupBusy = false;
         }
     }
@@ -171,6 +173,7 @@ public sealed partial class SettingsPage : Page
 
         App.Settings.MiniPanelAutoHideMs = (int)AutoHideSlider.Value;
         App.SaveSettings();
+        App.Main?.ApplyAutoHideSetting();
     }
 
     private void OnMiniFanBoostToggled(object sender, RoutedEventArgs e)
@@ -182,6 +185,7 @@ public sealed partial class SettingsPage : Page
 
         App.Settings.MiniShowFanBoost = MiniFanBoostSwitch.IsOn;
         App.SaveSettings();
+        App.Main?.RefreshFlyoutContent();
     }
 
     private void OnMiniTurboToggled(object sender, RoutedEventArgs e)
@@ -205,6 +209,7 @@ public sealed partial class SettingsPage : Page
 
         App.Settings.MiniShowBacklight = MiniBacklightSwitch.IsOn;
         App.SaveSettings();
+        App.Main?.RefreshFlyoutContent();
     }
 
     private void OnMiniTelemetryToggled(object sender, RoutedEventArgs e)
@@ -216,5 +221,6 @@ public sealed partial class SettingsPage : Page
 
         App.Settings.MiniShowTelemetry = MiniTelemetrySwitch.IsOn;
         App.SaveSettings();
+        App.Main?.RefreshFlyoutContent();
     }
 }

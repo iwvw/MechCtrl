@@ -11,7 +11,7 @@ internal static class MsrTest
     private const uint MsrRaplPkgEnergyStatus = 0x611;
     private const uint MsrRaplPkgPowerLimit = 0x610;
 
-    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern SafeFileHandle CreateFileW(string name, uint access, uint share,
         IntPtr sec, uint disp, uint flags, IntPtr tmpl);
 
@@ -91,17 +91,14 @@ internal static class MsrTest
         Console.WriteLine("=== 能量差分测功耗 ===");
 
         ReadMsr(handle, MsrRaplPkgEnergyStatus, out var e1, out var _);
-        var energy1 = e1 & 0xFFFFFFFF;
         var t1 = Environment.TickCount64;
 
         Thread.Sleep(2000);
 
         ReadMsr(handle, MsrRaplPkgEnergyStatus, out var e2, out var _);
-        var energy2 = e2 & 0xFFFFFFFF;
         var t2 = Environment.TickCount64;
 
-        var deltaEnergy = (double)(energy2 - energy1);
-        if (deltaEnergy < 0) deltaEnergy += 4294967296.0;  // 32 位回绕
+        var deltaEnergy = (double)((e2 - e1) & 0xFFFFFFFF);
 
         var deltaTime = (t2 - t1) / 1000.0;
         var watts = deltaEnergy / 1000000.0 / deltaTime;   // µJ -> J
@@ -131,17 +128,22 @@ internal static class MsrTest
         action();
         var sw = new Stopwatch();
         var times = new double[iterations];
+        var failures = 0;
 
         for (var i = 0; i < iterations; i++)
         {
             sw.Restart();
-            try { action(); } catch { }
+            try { action(); } catch { failures++; }
             sw.Stop();
             times[i] = sw.Elapsed.TotalMilliseconds;
         }
 
         Array.Sort(times);
         Console.WriteLine($"{name,-32} 平均 {times.Average(),7:F4} ms   中位 {times[iterations / 2],7:F4}   最大 {times[^1],7:F4}");
+        if (failures > 0)
+        {
+            Console.WriteLine($"{name,-32} 失败 {failures}/{iterations} 次");
+        }
     }
 
     private static bool ReadMsr(SafeFileHandle handle, uint msr, out uint low, out uint high)

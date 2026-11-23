@@ -90,8 +90,11 @@ internal static class Bench
 
         Array.Sort(times);
         var avg = times.Average();
-        var median = times[iterations / 2];
-        var p95 = times[(int)(iterations * 0.95)];
+        var median = iterations % 2 == 0
+            ? (times[iterations / 2 - 1] + times[iterations / 2]) / 2.0
+            : times[iterations / 2];
+        var p95Index = Math.Clamp((int)Math.Ceiling(iterations * 0.95) - 1, 0, iterations - 1);
+        var p95 = times[p95Index];
         var max = times[^1];
 
         Console.WriteLine($"{name,-34} 平均 {avg,8:F3} ms   中位 {median,8:F3}    P95 {p95,8:F3}    最大 {max,8:F3}");

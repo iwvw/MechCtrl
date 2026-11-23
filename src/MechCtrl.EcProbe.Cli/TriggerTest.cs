@@ -37,7 +37,7 @@ internal static class TriggerTest
 
         // 恢复
         Console.WriteLine();
-        ec.Write(EcRegisters.TriggerByte, 0x00);
+        ec.Write(EcRegisters.TriggerByte, orig);
         Thread.Sleep(200);
         Console.WriteLine($"已恢复 TRIGGER_BYTE = 0x{ec.Read(EcRegisters.TriggerByte):X2}");
 

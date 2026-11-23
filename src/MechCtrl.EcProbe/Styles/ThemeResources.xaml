@@ -24,6 +24,26 @@
             <SolidColorBrush x:Key="GaugeHotBrush" Color="#FF5C5C" />
             <SolidColorBrush x:Key="GaugeTrackBrush" Color="#2EFFFFFF" />
         </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+            <SolidColorBrush x:Key="SceneAccentBrush" Color="#4CC2FF" />
+            <SolidColorBrush x:Key="SceneDividerBrush" Color="#18FFFFFF" />
+            <SolidColorBrush x:Key="SceneTileBackgroundBrush" Color="#0FFFFFFF" />
+            <SolidColorBrush x:Key="SceneTileStrokeBrush" Color="#18FFFFFF" />
+            <SolidColorBrush x:Key="OsdBackgroundBrush" Color="#2C2C2C" />
+            <SolidColorBrush x:Key="OsdStrokeBrush" Color="#08FFFFFF" />
+            <SolidColorBrush x:Key="OsdForegroundBrush" Color="#F2FFFFFF" />
+            <SolidColorBrush x:Key="OsdTrackBrush" Color="#33FFFFFF" />
+            <SolidColorBrush x:Key="OsdFillBrush" Color="#B0AAEE" />
+
+            <SolidColorBrush x:Key="ModeOfficeBrush" Color="#3DDC84" />
+            <SolidColorBrush x:Key="ModeBalanceBrush" Color="#4CC2FF" />
+            <SolidColorBrush x:Key="ModeTurboBrush" Color="#FF5C8A" />
+            <SolidColorBrush x:Key="ModeCustomBrush" Color="#F2F2F2" />
+            <SolidColorBrush x:Key="GaugeGoodBrush" Color="#3DDC84" />
+            <SolidColorBrush x:Key="GaugeWarnBrush" Color="#FFB020" />
+            <SolidColorBrush x:Key="GaugeHotBrush" Color="#FF5C5C" />
+            <SolidColorBrush x:Key="GaugeTrackBrush" Color="#2EFFFFFF" />
+        </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
             <SolidColorBrush x:Key="SceneAccentBrush" Color="#0067C0" />
             <SolidColorBrush x:Key="SceneDividerBrush" Color="#18000000" />
@@ -43,6 +63,26 @@
             <SolidColorBrush x:Key="GaugeWarnBrush" Color="#C77A00" />
             <SolidColorBrush x:Key="GaugeHotBrush" Color="#D13438" />
             <SolidColorBrush x:Key="GaugeTrackBrush" Color="#2E000000" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="HighContrast">
+            <SolidColorBrush x:Key="SceneAccentBrush" Color="#FFFF00" />
+            <SolidColorBrush x:Key="SceneDividerBrush" Color="#FFFFFFFF" />
+            <SolidColorBrush x:Key="SceneTileBackgroundBrush" Color="#FF000000" />
+            <SolidColorBrush x:Key="SceneTileStrokeBrush" Color="#FFFFFFFF" />
+            <SolidColorBrush x:Key="OsdBackgroundBrush" Color="#FF000000" />
+            <SolidColorBrush x:Key="OsdStrokeBrush" Color="#FFFFFFFF" />
+            <SolidColorBrush x:Key="OsdForegroundBrush" Color="#FFFFFFFF" />
+            <SolidColorBrush x:Key="OsdTrackBrush" Color="#FFFFFFFF" />
+            <SolidColorBrush x:Key="OsdFillBrush" Color="#FFFFFF00" />
+
+            <SolidColorBrush x:Key="ModeOfficeBrush" Color="#FF00FF00" />
+            <SolidColorBrush x:Key="ModeBalanceBrush" Color="#FF00FFFF" />
+            <SolidColorBrush x:Key="ModeTurboBrush" Color="#FFFF00FF" />
+            <SolidColorBrush x:Key="ModeCustomBrush" Color="#FFFFFFFF" />
+            <SolidColorBrush x:Key="GaugeGoodBrush" Color="#FF00FF00" />
+            <SolidColorBrush x:Key="GaugeWarnBrush" Color="#FFFFFF00" />
+            <SolidColorBrush x:Key="GaugeHotBrush" Color="#FFFF0000" />
+            <SolidColorBrush x:Key="GaugeTrackBrush" Color="#FFFFFFFF" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 

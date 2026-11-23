@@ -224,8 +224,16 @@ internal static class PresetCmd
             }
 
             var count = 0;
+            var skipped = 0;
             foreach (var preset in list)
             {
+                if (preset is null)
+                {
+                    skipped++;
+                    Console.WriteLine("跳过 null 项");
+                    continue;
+                }
+
                 try
                 {
                     preset.Validate();
@@ -234,11 +242,12 @@ internal static class PresetCmd
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"跳过 {preset.Key}: {ex.Message}");
+                    skipped++;
+                    Console.WriteLine($"跳过 {preset?.Key ?? "(未知)"}: {ex.Message}");
                 }
             }
 
-            Console.WriteLine($"已导入 {count} 个预设");
+            Console.WriteLine($"已导入 {count} 个预设,跳过 {skipped} 个");
             return 0;
         }
         catch (Exception ex)

@@ -20,6 +20,9 @@ public sealed partial class PageHeader : UserControl
                 var header = (PageHeader)d;
                 if (e.NewValue is null)
                 {
+                    header.SubtitleHost.Content = null;
+                    header.SubtitleHost.Visibility = Visibility.Collapsed;
+                    header.SubtitleText.Visibility = Visibility.Visible;
                     return;
                 }
 

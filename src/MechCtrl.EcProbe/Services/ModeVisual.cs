@@ -47,19 +47,36 @@ internal static class ModeVisual
     };
 
     private static readonly SolidColorBrush?[] BrushCache = new SolidColorBrush?[8];
+    private static readonly object BrushLock = new();
+
+    static ModeVisual()
+    {
+        SystemTheme.Changed += ClearBrushCache;
+    }
+
+    private static void ClearBrushCache()
+    {
+        lock (BrushLock)
+        {
+            Array.Clear(BrushCache);
+        }
+    }
 
     public static SolidColorBrush Brush(PowerMode mode)
     {
         var index = (int)mode;
         if ((uint)index < BrushCache.Length)
         {
-            return BrushCache[index] ??= new SolidColorBrush(ForMode(mode));
+            lock (BrushLock)
+            {
+                return BrushCache[index] ??= new SolidColorBrush(ForMode(mode));
+            }
         }
 
         return new SolidColorBrush(ForMode(mode));
     }
 
-    public static PowerMode[] All => new[]
+    public static readonly PowerMode[] All =
     {
         PowerMode.Office,
         PowerMode.Balance,
@@ -86,22 +103,31 @@ internal static class GaugeVisual
     public static Color ForLoad(double ratio) =>
         ratio >= 0.85 ? Hot : ratio >= 0.6 ? Warn : Good;
 
+    private static readonly object BrushLock = new();
     private static SolidColorBrush? _goodBrush;
     private static SolidColorBrush? _warnBrush;
     private static SolidColorBrush? _hotBrush;
 
     public static SolidColorBrush Brush(Color color)
     {
-        if (color == Hot)
+        lock (BrushLock)
         {
-            return _hotBrush ??= new SolidColorBrush(Hot);
+            if (color == Hot)
+            {
+                return _hotBrush ??= new SolidColorBrush(Hot);
+            }
+
+            if (color == Warn)
+            {
+                return _warnBrush ??= new SolidColorBrush(Warn);
+            }
+
+            if (color == Good)
+            {
+                return _goodBrush ??= new SolidColorBrush(Good);
+            }
         }
 
-        if (color == Warn)
-        {
-            return _warnBrush ??= new SolidColorBrush(Warn);
-        }
-
-        return _goodBrush ??= new SolidColorBrush(Good);
+        return new SolidColorBrush(color);
     }
 }

@@ -23,23 +23,17 @@ public sealed class StartupService : IStartupService
     {
         try
         {
-            var psi = new ProcessStartInfo
-            {
-                FileName = "schtasks.exe",
-                Arguments = $"/Query /TN \"{TaskName}\"",
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            };
-
-            using var proc = Process.Start(psi);
+            using var proc = StartSchtasks($"/Query /TN \"{TaskName}\"");
             if (proc is null)
             {
                 return false;
             }
 
-            proc.WaitForExit(5000);
+            if (!DrainAndWait(proc, 5000, out _, out _))
+            {
+                return false;
+            }
+
             return proc.ExitCode == 0;
         }
         catch (Exception ex)
@@ -55,22 +49,48 @@ public sealed class StartupService : IStartupService
         {
             if (!enabled)
             {
+                if (!IsEnabled())
+                {
+                    return true;
+                }
+
                 return RunSchtasks($"/Delete /TN \"{TaskName}\" /F");
             }
 
             var exe = ResolveExecutable();
             var xml = BuildTaskXml(exe);
-            var tmp = Path.Combine(Path.GetTempPath(), $"mechctrl-task-{Guid.NewGuid():N}.xml");
+            if (xml is null)
+            {
+                Log.Warn("startup task principal could not be resolved");
+                return false;
+            }
+
+            var backup = IsEnabled() ? QueryXml() : null;
+            var tmp = WriteTaskXml(xml);
+            string? backupFile = null;
 
             try
             {
-                File.WriteAllText(tmp, xml, new UnicodeEncoding(false, true));
-                RunSchtasks($"/Delete /TN \"{TaskName}\" /F");
-                return RunSchtasks($"/Create /TN \"{TaskName}\" /XML \"{tmp}\" /F");
+                if (RunSchtasks($"/Create /TN \"{TaskName}\" /XML \"{tmp}\" /F"))
+                {
+                    return true;
+                }
+
+                if (!string.IsNullOrEmpty(backup))
+                {
+                    backupFile = WriteTaskXml(backup);
+                    RunSchtasks($"/Create /TN \"{TaskName}\" /XML \"{backupFile}\" /F");
+                }
+
+                return false;
             }
             finally
             {
-                try { File.Delete(tmp); } catch { }
+                TryDelete(tmp);
+                if (backupFile is not null)
+                {
+                    TryDelete(backupFile);
+                }
             }
         }
         catch (Exception ex)
@@ -164,24 +184,17 @@ public sealed class StartupService : IStartupService
     {
         try
         {
-            var psi = new ProcessStartInfo
-            {
-                FileName = "schtasks.exe",
-                Arguments = $"/Query /TN \"{TaskName}\" /XML",
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            };
-
-            using var proc = Process.Start(psi);
+            using var proc = StartSchtasks($"/Query /TN \"{TaskName}\" /XML");
             if (proc is null)
             {
                 return null;
             }
 
-            var output = proc.StandardOutput.ReadToEnd();
-            proc.WaitForExit(5000);
+            if (!DrainAndWait(proc, 5000, out var output, out _))
+            {
+                return null;
+            }
+
             return proc.ExitCode == 0 ? output : null;
         }
         catch (Exception ex)
@@ -191,17 +204,12 @@ public sealed class StartupService : IStartupService
         }
     }
 
-    private static string BuildTaskXml(string exe)
+    private static string? BuildTaskXml(string exe)
     {
-        string user;
-        try
+        var user = ResolvePrincipal();
+        if (string.IsNullOrEmpty(user))
         {
-            user = WindowsIdentity.GetCurrent().User?.Value
-                ?? WindowsIdentity.GetCurrent().Name;
-        }
-        catch
-        {
-            user = Environment.UserName;
+            return null;
         }
 
         var author = SecurityElement.Escape(user) ?? user;
@@ -254,27 +262,116 @@ public sealed class StartupService : IStartupService
 """;
     }
 
+    private static string? ResolvePrincipal()
+    {
+        try
+        {
+            var identity = WindowsIdentity.GetCurrent();
+            var sid = identity.User?.Value;
+            if (!string.IsNullOrEmpty(sid))
+            {
+                return sid;
+            }
+
+            if (!string.IsNullOrEmpty(identity.Name))
+            {
+                return identity.Name;
+            }
+        }
+        catch
+        {
+        }
+
+        var userName = Environment.UserName;
+        var domain = Environment.UserDomainName;
+        if (string.IsNullOrEmpty(userName) || string.IsNullOrEmpty(domain))
+        {
+            return null;
+        }
+
+        return $"{domain}\\{userName}";
+    }
+
+    private static string WriteTaskXml(string xml)
+    {
+        var dir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "MechCtrl");
+        Directory.CreateDirectory(dir);
+
+        var path = Path.Combine(dir, $"mechctrl-task-{Guid.NewGuid():N}.xml");
+        File.WriteAllText(path, xml, new UnicodeEncoding(false, true));
+        return path;
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch
+        {
+        }
+    }
+
+    private static Process? StartSchtasks(string arguments)
+    {
+        var psi = new ProcessStartInfo
+        {
+            FileName = "schtasks.exe",
+            Arguments = arguments,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+
+        return Process.Start(psi);
+    }
+
+    private static bool DrainAndWait(Process proc, int timeoutMs, out string stdout, out string stderr)
+    {
+        stdout = string.Empty;
+        stderr = string.Empty;
+
+        var outTask = proc.StandardOutput.ReadToEndAsync();
+        var errTask = proc.StandardError.ReadToEndAsync();
+
+        if (!proc.WaitForExit(timeoutMs))
+        {
+            try
+            {
+                proc.Kill(true);
+            }
+            catch
+            {
+            }
+
+            return false;
+        }
+
+        stdout = outTask.GetAwaiter().GetResult();
+        stderr = errTask.GetAwaiter().GetResult();
+        return true;
+    }
+
     private static bool RunSchtasks(string arguments)
     {
         try
         {
-            var psi = new ProcessStartInfo
-            {
-                FileName = "schtasks.exe",
-                Arguments = arguments,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            };
-
-            using var proc = Process.Start(psi);
+            using var proc = StartSchtasks(arguments);
             if (proc is null)
             {
                 return false;
             }
 
-            proc.WaitForExit(15000);
+            if (!DrainAndWait(proc, 15000, out _, out _))
+            {
+                Log.Warn("schtasks timed out");
+                return false;
+            }
+
             return proc.ExitCode == 0;
         }
         catch (Exception ex)

@@ -29,6 +29,9 @@ public sealed partial class BarMeter : Grid
         DependencyProperty.Register(nameof(Fill), typeof(Brush), typeof(BarMeter),
             new PropertyMetadata(null, OnFillChanged));
 
+    private static readonly Brush DefaultFill =
+        new SolidColorBrush(Color.FromArgb(255, 76, 194, 255));
+
     public static readonly DependencyProperty TrackFillProperty =
         DependencyProperty.Register(nameof(TrackFill), typeof(Brush), typeof(BarMeter),
             new PropertyMetadata(null, OnTrackFillChanged));
@@ -54,7 +57,7 @@ public sealed partial class BarMeter : Grid
         _fill = new Border
         {
             CornerRadius = new CornerRadius(2),
-            Background = new SolidColorBrush(Color.FromArgb(255, 76, 194, 255)),
+            Background = DefaultFill,
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
         SetColumn(_fill, 0);
@@ -108,9 +111,9 @@ public sealed partial class BarMeter : Grid
 
     private static void OnFillChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is BarMeter meter && e.NewValue is Brush brush)
+        if (d is BarMeter meter)
         {
-            meter._fill.Background = brush;
+            meter._fill.Background = e.NewValue as Brush ?? DefaultFill;
         }
     }
 

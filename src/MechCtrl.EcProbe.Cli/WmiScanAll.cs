@@ -18,8 +18,33 @@ internal static class WmiScanAll
             "AcpiTest_MPackage",
         };
 
+        var exitCode = 0;
+        var thread = new Thread(() => { exitCode = Listen(candidates, seconds); })
+        {
+            Name = "wmi-scan-all",
+            IsBackground = false,
+        };
+        thread.SetApartmentState(ApartmentState.MTA);
+        thread.Start();
+        thread.Join();
+        return exitCode;
+    }
+
+    private static int Listen(string[] candidates, int seconds)
+    {
         var scope = new ManagementScope(@"\\.\root\WMI");
-        scope.Connect();
+        scope.Options.EnablePrivileges = true;
+
+        try
+        {
+            scope.Connect();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"连接 root\\WMI 失败: {ex.Message}");
+            Console.WriteLine("请确认以管理员身份运行且 WMI 服务可用。");
+            return 1;
+        }
 
         var watchers = new List<(string Name, ManagementEventWatcher Watcher)>();
         var hits = new List<(string Source, string Detail)>();
@@ -31,10 +56,11 @@ internal static class WmiScanAll
 
         foreach (var cls in candidates)
         {
+            ManagementEventWatcher? watcher = null;
             try
             {
                 var query = new WqlEventQuery($"SELECT * FROM {cls}");
-                var watcher = new ManagementEventWatcher(scope, query);
+                watcher = new ManagementEventWatcher(scope, query);
 
                 watcher.EventArrived += (_, e) =>
                 {
@@ -66,6 +92,11 @@ internal static class WmiScanAll
             catch (Exception ex)
             {
                 Console.WriteLine($"  ✗ {cls} 失败: {ex.Message}");
+                if (watcher is not null)
+                {
+                    try { watcher.Stop(); } catch { }
+                    watcher.Dispose();
+                }
             }
         }
 

@@ -24,6 +24,13 @@ internal static class QKeyCycle
 
         using var controller = new QKeyModeController(ec);
 
+        var origAp = ec.Read(EcRegisters.ApOemByte);
+        var origCustom = ec.Read(0x0706);
+        var origTurboTrigger = ec.Read(0x045B);
+        var origRamp = ec.Read(EcRegisters.FanRampRate);
+        var origIsolated = ec.Read(EcRegisters.FanIsolated);
+        var origBacklight = ec.Read(EcRegisters.BacklightWhite);
+
         Console.WriteLine($"起始模式: {controller.CurrentMode}  " +
                           $"(CLAMP 0x{ec.Read(EcRegisters.FanBoostClamp):X2})");
         Console.WriteLine();
@@ -56,7 +63,7 @@ internal static class QKeyCycle
         controller.Stop();
 
         Console.WriteLine();
-        Console.WriteLine("=== 恢复 Balance ===");
+        Console.WriteLine("=== 恢复原始状态 ===");
         try
         {
             controller.SetMode(PowerMode.Balance);
@@ -66,12 +73,21 @@ internal static class QKeyCycle
             Console.WriteLine($"恢复失败: {ex.Message}");
         }
 
+        ec.Write(0x0706, origCustom);
+        ec.Write(0x045B, origTurboTrigger);
+        ec.Write(EcRegisters.FanRampRate, origRamp);
+        ec.Write(EcRegisters.FanIsolated, origIsolated);
+        ec.Write(EcRegisters.BacklightWhite, origBacklight);
+        Thread.Sleep(120);
+        ec.Write(EcRegisters.ApOemByte, origAp);
+
         Thread.Sleep(500);
         Console.WriteLine($"CLAMP=0x{ec.Read(EcRegisters.FanBoostClamp):X2} " +
                           $"MODE=0x{ec.Read(EcRegisters.ModeIndex):X2} " +
                           $"CUSTOM=0x{ec.Read(0x0706):X2} " +
                           $"AC=0x{ec.Read(EcRegisters.AcRecovery):X2} " +
-                          $"CAM=0x{ec.Read(EcRegisters.CameraCutoff):X2}");
+                          $"CAM=0x{ec.Read(EcRegisters.CameraCutoff):X2} " +
+                          $"APExist={(ec.Read(EcRegisters.ApOemByte) & 0x01)}");
 
         return 0;
     }

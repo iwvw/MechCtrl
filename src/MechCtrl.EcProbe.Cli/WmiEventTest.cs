@@ -4,7 +4,7 @@ internal static class WmiEventTest
 {
     public static int Run(string[] args)
     {
-        var seconds = args.Length > 0 && int.TryParse(args[0], out var s) ? s : 25;
+        var seconds = args.Length > 0 && int.TryParse(args[0], out var s) && s > 0 ? s : 25;
 
         Console.WriteLine("=== Q-Key 原生 COM 事件监听测试 ===");
         Console.WriteLine($"请按机身模式切换键，监听 {seconds} 秒...");

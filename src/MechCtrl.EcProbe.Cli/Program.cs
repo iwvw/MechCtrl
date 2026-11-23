@@ -33,8 +33,13 @@ internal static class Entry
 
         if (args.Length > 0 && args[0] == "winstatetest")
         {
-            var h = (IntPtr)long.Parse(args[1]);
-            Console.WriteLine(WinState.Describe(h));
+            if (args.Length < 2 || !long.TryParse(args[1], out var hwnd))
+            {
+                Console.WriteLine("用法: winstatetest <窗口句柄十进制>");
+                return 2;
+            }
+
+            Console.WriteLine(WinState.Describe((IntPtr)hwnd));
             return 0;
         }
 
@@ -148,8 +153,44 @@ internal static class Entry
             return Backlight.Run(args.Skip(1).ToArray());
         }
 
-        return Probe.Run(args);
+        if (args.Length == 0 || args[0] is "all" or "probe" or "battery")
+        {
+            return Probe.Run(args);
+        }
+
+        Console.WriteLine($"未知命令: {args[0]}");
+        Console.WriteLine();
+        Console.WriteLine(Usage);
+        return 2;
     }
+
+    private const string Usage = """
+        MechCtrl EC 探针 CLI
+
+        winstatetest <hwnd>      查看窗口状态(十进制句柄)
+        ecdump                   转储关键 EC 寄存器
+        ecreset                  重置 EC
+        feat <子命令>            功能读写(read/cpu/fan/battery/touchpad)
+        preset <子命令>          预设管理(list/show/add/update/remove/export/import/apply/gpu/custom/path)
+        mode                     功耗模式切换
+        restore                  恢复默认
+        gpu [read|scan|db]       GPU 遥测与 Dynamic Boost
+        qkey                     写入 Q-Key LED
+        qcycle                   循环 Q-Key
+        qdaemon                  Q-Key 守护进程
+        blc / blp / bllab / blid / backlight
+                                 背光 / 灯控相关
+        ecpoll [秒]              EC 寄存器轮询
+        pollrate [ms] [秒]       轮询间隔测试
+        wmievent [秒]            ACPI 事件监听
+        wmiscan                  枚举 WMI
+        watchlive               实时监视
+        threadbench / powerbench / msrtest / trigtest / modeverify / colormap / bench
+                                 基准与验证工具
+        all | probe | battery    全量探针 / 电池探针
+
+        未指定命令时默认执行全量探针。
+        """;
 }
 
 

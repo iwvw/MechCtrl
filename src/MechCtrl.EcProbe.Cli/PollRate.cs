@@ -4,8 +4,8 @@ internal static class PollRate
 {
     public static int Run(string[] args)
     {
-        var interval = args.Length > 0 && int.TryParse(args[0], out var i) ? i : 200;
-        var seconds = args.Length > 1 && int.TryParse(args[1], out var s) ? s : 20;
+        var interval = args.Length > 0 && int.TryParse(args[0], out var i) && i > 0 ? i : 200;
+        var seconds = args.Length > 1 && int.TryParse(args[1], out var s) && s > 0 ? s : 20;
 
         using var ec = EcTransport.Open();
         if (!ec.IsAvailable)
@@ -18,7 +18,12 @@ internal static class PollRate
         Console.WriteLine($"持续 {seconds} 秒，请按 2-3 下");
         Console.WriteLine();
 
-        var last = ec.Read(EcRegisters.FanBoostClamp);
+        if (!ec.TryRead(EcRegisters.FanBoostClamp, out var last, out var baseErr))
+        {
+            Console.WriteLine($"读取失败 err={baseErr},退出");
+            return 1;
+        }
+
         Console.WriteLine($"[基线] CLAMP=0x{last:X2}");
         Console.WriteLine();
 
@@ -27,7 +32,12 @@ internal static class PollRate
 
         while (DateTime.Now < deadline)
         {
-            var cur = ec.Read(EcRegisters.FanBoostClamp);
+            if (!ec.TryRead(EcRegisters.FanBoostClamp, out var cur, out var err))
+            {
+                Console.WriteLine($"读取失败 err={err},退出");
+                return 1;
+            }
+
             if (cur != last)
             {
                 changes++;

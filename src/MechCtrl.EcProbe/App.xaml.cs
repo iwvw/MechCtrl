@@ -37,8 +37,6 @@ public partial class App : Application
             e.Handled = true;
             Log.Error(e.Exception, "unhandled xaml exception");
         };
-        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
-            Log.Error(e.ExceptionObject as Exception, "unhandled domain exception");
         TaskScheduler.UnobservedTaskException += (_, e) =>
         {
             e.SetObserved();

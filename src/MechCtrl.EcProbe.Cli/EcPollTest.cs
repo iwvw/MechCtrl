@@ -4,7 +4,7 @@ internal static class EcPollTest
 {
     public static int Run(string[] args)
     {
-        var seconds = args.Length > 0 && int.TryParse(args[0], out var s) ? s : 30;
+        var seconds = args.Length > 0 && int.TryParse(args[0], out var s) && s > 0 ? s : 30;
 
         using var ec = EcTransport.Open();
         if (!ec.IsAvailable)
@@ -33,7 +33,13 @@ internal static class EcPollTest
         var baseline = new Dictionary<string, byte>();
         foreach (var (name, addr) in watchRegs)
         {
-            baseline[name] = ec.Read(addr);
+            if (!ec.TryRead(addr, out var v, out var err))
+            {
+                Console.WriteLine($"读取失败: {name} (0x{addr:X4}) err={err},退出");
+                return 1;
+            }
+
+            baseline[name] = v;
         }
 
         Console.WriteLine("基线值:");
@@ -52,9 +58,22 @@ internal static class EcPollTest
         while (DateTime.Now < deadline)
         {
             var current = new Dictionary<string, byte>();
+            var failed = false;
             foreach (var (name, addr) in watchRegs)
             {
-                current[name] = ec.Read(addr);
+                if (!ec.TryRead(addr, out var v, out var err))
+                {
+                    Console.WriteLine($"读取失败: {name} (0x{addr:X4}) err={err},退出监听");
+                    failed = true;
+                    break;
+                }
+
+                current[name] = v;
+            }
+
+            if (failed)
+            {
+                break;
             }
 
             var diffs = new List<string>();

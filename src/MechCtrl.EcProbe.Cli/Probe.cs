@@ -6,6 +6,13 @@ internal static class Probe
     {
         var command = args.Length > 0 ? args[0] : "all";
 
+        if (command is not ("all" or "probe" or "battery"))
+        {
+            Console.WriteLine($"未知命令: {command}");
+            Console.WriteLine("用法: probe [all|probe|battery]");
+            return 2;
+        }
+
         using var ec = EcTransport.Open();
         if (!ec.IsAvailable)
         {

@@ -46,7 +46,13 @@ internal sealed class HardwareSession : IDisposable
 
     public string CpuName { get; }
 
-    public bool IsAvailable => Ec.IsAvailable;
+    private volatile bool _started;
+    private volatile bool _disposed;
+    private volatile bool _degraded;
+
+    public bool IsAvailable => !_disposed && !_degraded && Ec.IsAvailable;
+
+    public string? LastError { get; private set; }
 
     public event Action<LiveSnapshot>? SnapshotUpdated;
 
@@ -60,7 +66,7 @@ internal sealed class HardwareSession : IDisposable
 
     private HardwareSession()
     {
-        Identity = HardwareIdentity.Read();
+        Identity = ReadIdentity();
         Ec = EcTransport.Open();
 
         Backlight = new KeyboardBacklight(Ec);
@@ -82,25 +88,62 @@ internal sealed class HardwareSession : IDisposable
             {
                 Flags = SupportFlags.FromEc(Ec);
             }
-            catch (EcAccessException)
+            catch (Exception ex)
             {
+                RecordError("support flags", ex, degrade: false);
             }
         }
 
-        Monitor.Updated += OnSnapshot;
-        Monitor.FirmwareResetDetected += () =>
+        Subscribe();
+    }
+
+    private HardwareIdentity ReadIdentity()
+    {
+        try
         {
-            Log.Info("firmware reset detected by live-ec loop! triggering hardware state restore");
-            FirmwareResetDetected?.Invoke();
-        };
-        QKey.ModeChanged += OnModeChanged;
-        QKey.Diagnostic += message => Log.Info($"qkey: {message}");
-        QKey.Error += ex => Log.Error(ex, "qkey error");
+            return HardwareIdentity.Read();
+        }
+        catch (Exception ex)
+        {
+            RecordError("identity", ex, degrade: true);
+            return new HardwareIdentity(
+                string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty);
+        }
+    }
+
+    private void Subscribe()
+    {
+        try
+        {
+            Monitor.Updated += OnSnapshot;
+            Monitor.FirmwareResetDetected += OnFirmwareReset;
+            QKey.ModeChanged += OnModeChanged;
+            QKey.Diagnostic += OnQKeyDiagnostic;
+            QKey.Error += OnQKeyError;
+        }
+        catch (Exception ex)
+        {
+            RecordError("subscribe", ex, degrade: false);
+        }
+    }
+
+    private void RecordError(string stage, Exception ex, bool degrade)
+    {
+        if (degrade)
+        {
+            _degraded = true;
+        }
+
+        LastError = LastError is null
+            ? $"{stage}: {ex.Message}"
+            : $"{LastError} | {stage}: {ex.Message}";
+
+        Log.Error(ex, $"hardware session {stage} failed");
     }
 
     public void Start()
     {
-        if (!Ec.IsAvailable || _started)
+        if (_disposed || !Ec.IsAvailable || _started)
         {
             return;
         }
@@ -110,8 +153,6 @@ internal sealed class HardwareSession : IDisposable
         Monitor.Start();
         QKey.Start();
     }
-
-    private bool _started;
 
     private void OnSnapshot(LiveSnapshot snapshot)
     {
@@ -130,6 +171,12 @@ internal sealed class HardwareSession : IDisposable
         _ = queue.TryEnqueue(() => handler(snapshot));
     }
 
+    private void OnFirmwareReset()
+    {
+        Log.Info("firmware reset detected by live-ec loop! triggering hardware state restore");
+        FirmwareResetDetected?.Invoke();
+    }
+
     private void OnModeChanged(PowerMode mode)
     {
         var handler = ModeChanged;
@@ -146,6 +193,10 @@ internal sealed class HardwareSession : IDisposable
 
         _ = queue.TryEnqueue(() => handler(mode));
     }
+
+    private static void OnQKeyDiagnostic(string message) => Log.Info($"qkey: {message}");
+
+    private static void OnQKeyError(Exception ex) => Log.Error(ex, "qkey error");
 
     public void NotifyTurboChanged(bool enabled)
     {
@@ -183,12 +234,36 @@ internal sealed class HardwareSession : IDisposable
 
     public void Dispose()
     {
-        Monitor.Updated -= OnSnapshot;
-        QKey.ModeChanged -= OnModeChanged;
+        lock (Gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
 
-        QKey.Dispose();
-        Monitor.Dispose();
-        Ec.Dispose();
-        _current = null;
+            _disposed = true;
+
+            Monitor.Updated -= OnSnapshot;
+            Monitor.FirmwareResetDetected -= OnFirmwareReset;
+            QKey.ModeChanged -= OnModeChanged;
+            QKey.Diagnostic -= OnQKeyDiagnostic;
+            QKey.Error -= OnQKeyError;
+
+            SafeDispose("qkey", QKey.Dispose);
+            SafeDispose("monitor", Monitor.Dispose);
+            SafeDispose("ec", Ec.Dispose);
+        }
+    }
+
+    private static void SafeDispose(string stage, Action dispose)
+    {
+        try
+        {
+            dispose();
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"hardware session dispose failed ({stage}): {ex.Message}");
+        }
     }
 }

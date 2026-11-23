@@ -11,6 +11,8 @@ public sealed partial class PerformancePage : Page
     private readonly HardwareSession _session = HardwareSession.Current;
     private static readonly SolidColorBrush InvalidBrush = new(Windows.UI.Color.FromArgb(255, 255, 92, 92));
     private bool _suppress;
+    private bool _applyingPreset;
+    private bool _dialogOpen;
 
     public PerformancePage()
     {
@@ -54,9 +56,6 @@ public sealed partial class PerformancePage : Page
 
         _ = Task.Run(() =>
         {
-            var limits = PowerLimitTriplet.Read(_session.Ec, current)
-                         ?? PowerLimitTriplet.Read(_session.Ec, PowerMode.Custom);
-
             var fanBoost = FanSwitchState();
             bool? turbo = null;
             string? turboText = null;
@@ -88,16 +87,15 @@ public sealed partial class PerformancePage : Page
 
             DispatcherQueue.TryEnqueue(() =>
             {
+                if (!IsLoaded)
+                {
+                    return;
+                }
+
+                var prev = _suppress;
                 _suppress = true;
                 try
                 {
-                    Pl1Slider.Value = limits?.Pl1 ?? 55;
-                    Pl2Slider.Value = limits?.Pl2 ?? 65;
-                    Pl4Slider.Value = limits?.Pl4 ?? 140;
-                    TccSlider.Value = limits?.Tcc ?? 5;
-
-                    RefreshSliders();
-
                     if (turbo is bool turboValue)
                     {
                         TurboSwitch.IsOn = turboValue;
@@ -123,7 +121,7 @@ public sealed partial class PerformancePage : Page
                 }
                 finally
                 {
-                    _suppress = false;
+                    _suppress = prev;
                 }
             });
         });
@@ -140,9 +138,16 @@ public sealed partial class PerformancePage : Page
 
     private void OnTurboChanged(bool enabled)
     {
+        var prev = _suppress;
         _suppress = true;
-        TurboSwitch.IsOn = enabled;
-        _suppress = false;
+        try
+        {
+            TurboSwitch.IsOn = enabled;
+        }
+        finally
+        {
+            _suppress = prev;
+        }
     }
 
     private void OnSnapshot(LiveSnapshot snapshot) => Render(snapshot);
@@ -154,13 +159,20 @@ public sealed partial class PerformancePage : Page
 
         if (mode == PowerMode.Custom && PresetBox.SelectedItem is PowerPreset preset)
         {
+            var prev = _suppress;
             _suppress = true;
-            Pl1Slider.Value = preset.Pl1;
-            Pl2Slider.Value = preset.Pl2;
-            Pl4Slider.Value = preset.Pl4;
-            TccSlider.Value = preset.Tcc;
-            RefreshSliders();
-            _suppress = false;
+            try
+            {
+                Pl1Slider.Value = preset.Pl1;
+                Pl2Slider.Value = preset.Pl2;
+                Pl4Slider.Value = preset.Pl4;
+                TccSlider.Value = preset.Tcc;
+                RefreshSliders();
+            }
+            finally
+            {
+                _suppress = prev;
+            }
         }
         else
         {
@@ -174,6 +186,12 @@ public sealed partial class PerformancePage : Page
 
                 DispatcherQueue.TryEnqueue(() =>
                 {
+                    if (!IsLoaded)
+                    {
+                        return;
+                    }
+
+                    var prev = _suppress;
                     _suppress = true;
                     try
                     {
@@ -185,7 +203,7 @@ public sealed partial class PerformancePage : Page
                     }
                     finally
                     {
-                        _suppress = false;
+                        _suppress = prev;
                     }
                 });
             });
@@ -216,7 +234,13 @@ public sealed partial class PerformancePage : Page
                 text = "--";
             }
 
-            DispatcherQueue.TryEnqueue(() => FanBoostDetailText.Text = text);
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (IsLoaded)
+                {
+                    FanBoostDetailText.Text = text;
+                }
+            });
         });
     }
 
@@ -225,8 +249,14 @@ public sealed partial class PerformancePage : Page
         if (!_suppress)
         {
             _suppress = true;
-            FanBoostSwitch.IsOn = s.FanBoost;
-            _suppress = false;
+            try
+            {
+                FanBoostSwitch.IsOn = s.FanBoost;
+            }
+            finally
+            {
+                _suppress = false;
+            }
         }
     }
 
@@ -237,9 +267,21 @@ public sealed partial class PerformancePage : Page
             var on = FanSwitchState();
             DispatcherQueue.TryEnqueue(() =>
             {
+                if (!IsLoaded)
+                {
+                    return;
+                }
+
+                var prev = _suppress;
                 _suppress = true;
-                FanBoostSwitch.IsOn = on;
-                _suppress = false;
+                try
+                {
+                    FanBoostSwitch.IsOn = on;
+                }
+                finally
+                {
+                    _suppress = prev;
+                }
             });
         });
     }
@@ -264,11 +306,23 @@ public sealed partial class PerformancePage : Page
 
             DispatcherQueue.TryEnqueue(() =>
             {
+                if (!IsLoaded)
+                {
+                    return;
+                }
+
                 if (turbo is bool value)
                 {
+                    var prev = _suppress;
                     _suppress = true;
-                    TurboSwitch.IsOn = value;
-                    _suppress = false;
+                    try
+                    {
+                        TurboSwitch.IsOn = value;
+                    }
+                    finally
+                    {
+                        _suppress = prev;
+                    }
                 }
 
                 CpuFreqStatusText.Text = text;
@@ -303,9 +357,9 @@ public sealed partial class PerformancePage : Page
         }
     }
 
-    private void OnPlSliderChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    private void OnPowerSliderChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
-        if (Pl1Label is null)
+        if (Pl1Label is null || Pl2Label is null || Pl4Label is null || TccLabel is null)
         {
             return;
         }
@@ -326,13 +380,7 @@ public sealed partial class PerformancePage : Page
         {
             try
             {
-                var before = _session.Ec.Read(EcRegisters.FanBoostClamp);
-                var target = enable
-                    ? (byte)(before | EcMasks.FanBoostClampBit)
-                    : (byte)(before & ~EcMasks.FanBoostClampBit);
-
-                _session.Ec.Write(EcRegisters.FanBoostClamp, target);
-
+                _session.Ec.ModifyMask(EcRegisters.FanBoostClamp, EcMasks.FanBoostClampBit, enable);
                 return ((_session.Ec.Read(EcRegisters.FanBoostClamp) & EcMasks.FanBoostClampBit) != 0) == enable;
             }
             catch (Exception ex)
@@ -348,9 +396,16 @@ public sealed partial class PerformancePage : Page
         }
         else
         {
+            var prev = _suppress;
             _suppress = true;
-            FanBoostSwitch.IsOn = !enable;
-            _suppress = false;
+            try
+            {
+                FanBoostSwitch.IsOn = !enable;
+            }
+            finally
+            {
+                _suppress = prev;
+            }
             PresetResultText.Text = "✗ 风扇强冷切换失败,已还原";
         }
     }
@@ -380,9 +435,16 @@ public sealed partial class PerformancePage : Page
 
         if (result is bool applied)
         {
+            var prev = _suppress;
             _suppress = true;
-            TurboSwitch.IsOn = applied;
-            _suppress = false;
+            try
+            {
+                TurboSwitch.IsOn = applied;
+            }
+            finally
+            {
+                _suppress = prev;
+            }
 
             _session.NotifyTurboChanged(applied);
             App.EnsureOsd().PresentTurboBoost(applied);
@@ -392,9 +454,16 @@ public sealed partial class PerformancePage : Page
         }
         else
         {
+            var prev = _suppress;
             _suppress = true;
-            TurboSwitch.IsOn = !enable;
-            _suppress = false;
+            try
+            {
+                TurboSwitch.IsOn = !enable;
+            }
+            finally
+            {
+                _suppress = prev;
+            }
             PresetResultText.Text = "✗ 睿频切换失败,已还原";
         }
 
@@ -410,32 +479,46 @@ public sealed partial class PerformancePage : Page
 
         DeletePresetButton.IsEnabled = !preset.IsBuiltin;
 
+        var prev = _suppress;
         _suppress = true;
-        Pl1Slider.Value = preset.Pl1;
-        Pl2Slider.Value = preset.Pl2;
-        Pl4Slider.Value = preset.Pl4;
-        TccSlider.Value = preset.Tcc;
-        RefreshSliders();
-        _suppress = false;
+        try
+        {
+            Pl1Slider.Value = preset.Pl1;
+            Pl2Slider.Value = preset.Pl2;
+            Pl4Slider.Value = preset.Pl4;
+            TccSlider.Value = preset.Tcc;
+            RefreshSliders();
+        }
+        finally
+        {
+            _suppress = prev;
+        }
 
         UpdateSliderEditability();
 
-        if (_suppressPresetApply || !_session.IsAvailable)
+        if (_suppressPresetApply || !_session.IsAvailable || _applyingPreset)
         {
             return;
         }
 
+        _applyingPreset = true;
         SavePresetButton.IsEnabled = false;
+        PresetBox.IsEnabled = false;
 
         try
         {
             var result = await Task.Run(() => _session.Orchestrator.ApplyPreset(preset));
 
-            RefreshTurbo();
-            RefreshFanBoost();
-
             App.Settings.LastPreset = preset.Key;
             App.SaveSettings();
+
+            if (!IsLoaded)
+            {
+                return;
+            }
+
+            RefreshTurbo();
+            RefreshFanBoost();
 
             _session.NotifyTurboChanged(_session.CpuFrequency.GetTurboBoost() == true);
 
@@ -451,6 +534,8 @@ public sealed partial class PerformancePage : Page
         finally
         {
             SavePresetButton.IsEnabled = !preset.IsBuiltin;
+            PresetBox.IsEnabled = true;
+            _applyingPreset = false;
         }
     }
 
@@ -464,13 +549,20 @@ public sealed partial class PerformancePage : Page
         DeletePresetButton.IsEnabled = !preset.IsBuiltin;
         UpdateSliderEditability();
 
+        var prev = _suppress;
         _suppress = true;
-        Pl1Slider.Value = preset.Pl1;
-        Pl2Slider.Value = preset.Pl2;
-        Pl4Slider.Value = preset.Pl4;
-        TccSlider.Value = preset.Tcc;
-        RefreshSliders();
-        _suppress = false;
+        try
+        {
+            Pl1Slider.Value = preset.Pl1;
+            Pl2Slider.Value = preset.Pl2;
+            Pl4Slider.Value = preset.Pl4;
+            TccSlider.Value = preset.Tcc;
+            RefreshSliders();
+        }
+        finally
+        {
+            _suppress = prev;
+        }
     }
 
     private void UpdateSliderEditability()
@@ -511,7 +603,7 @@ public sealed partial class PerformancePage : Page
             XamlRoot = XamlRoot,
         };
 
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+        if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary)
         {
             return;
         }
@@ -577,7 +669,7 @@ public sealed partial class PerformancePage : Page
             XamlRoot = XamlRoot,
         };
 
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+        if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary)
         {
             return;
         }
@@ -607,6 +699,28 @@ public sealed partial class PerformancePage : Page
         }
     }
 
+    private async Task<ContentDialogResult> ShowDialogAsync(ContentDialog dialog)
+    {
+        if (_dialogOpen)
+        {
+            return ContentDialogResult.None;
+        }
+
+        _dialogOpen = true;
+        try
+        {
+            return await dialog.ShowAsync();
+        }
+        catch (InvalidOperationException)
+        {
+            return ContentDialogResult.None;
+        }
+        finally
+        {
+            _dialogOpen = false;
+        }
+    }
+
     private void RefreshGpuPower()
     {
         _ = Task.Run(() =>
@@ -630,7 +744,13 @@ public sealed partial class PerformancePage : Page
 
             if (tooltip is not null)
             {
-                DispatcherQueue.TryEnqueue(() => ToolTipService.SetToolTip(PresetBox, tooltip));
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (IsLoaded)
+                    {
+                        ToolTipService.SetToolTip(PresetBox, tooltip);
+                    }
+                });
             }
         });
     }

@@ -16,6 +16,7 @@ internal static class WindowChrome
     private const int DwmwcpRound = 2;
 
     private const uint WmNcCalcSize = 0x0083;
+    private const uint WmNcDestroy = 0x0082;
 
     private const uint SwpNoMove = 0x0002;
     private const uint SwpNoSize = 0x0001;
@@ -52,6 +53,12 @@ internal static class WindowChrome
         if (msg == WmNcCalcSize && wParam != IntPtr.Zero)
         {
             return IntPtr.Zero;
+        }
+
+        if (msg == WmNcDestroy)
+        {
+            _ = RemoveWindowSubclass(hWnd, _subclassProc ?? (SUBCLASSPROC)SubclassProc, id);
+            return DefSubclassProc(hWnd, msg, wParam, lParam);
         }
 
         return DefSubclassProc(hWnd, msg, wParam, lParam);
@@ -287,6 +294,10 @@ internal static class WindowChrome
     [DllImport("comctl32.dll", SetLastError = true)]
     private static extern bool SetWindowSubclass(
         IntPtr hwnd, SUBCLASSPROC proc, uint id, IntPtr data);
+
+    [DllImport("comctl32.dll", SetLastError = true)]
+    private static extern bool RemoveWindowSubclass(
+        IntPtr hwnd, SUBCLASSPROC proc, uint id);
 
     [DllImport("comctl32.dll")]
     private static extern IntPtr DefSubclassProc(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);

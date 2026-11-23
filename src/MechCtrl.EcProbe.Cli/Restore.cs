@@ -16,63 +16,113 @@ internal static class Restore
 
         Show(ec, "恢复前");
 
-        // 1. 清除 Q-Key 白色 LED 覆盖位
-        Console.WriteLine("1. 清除 Q-Key 白色 LED (AC bit7 / CAM bit6)");
-        var ac = ec.Read(EcRegisters.AcRecovery);
-        var cam = ec.Read(EcRegisters.CameraCutoff);
-        ec.Write(EcRegisters.AcRecovery, (byte)(ac & ~0x80));
-        ec.Write(EcRegisters.CameraCutoff, (byte)(cam & ~0x40));
-        Thread.Sleep(200);
-        Console.WriteLine($"   AC 0x{ac:X2} → 0x{ec.Read(EcRegisters.AcRecovery):X2}   " +
-                          $"CAM 0x{cam:X2} → 0x{ec.Read(EcRegisters.CameraCutoff):X2}");
+        var steps = new (string Name, Action Run)[]
+        {
+            ("1. 清除 Q-Key 白色 LED (AC bit7 / CAM bit6)", () =>
+            {
+                Console.WriteLine("1. 清除 Q-Key 白色 LED (AC bit7 / CAM bit6)");
+                var ac = ec.Read(EcRegisters.AcRecovery);
+                var cam = ec.Read(EcRegisters.CameraCutoff);
+                ec.ModifyMask(EcRegisters.AcRecovery, 0x80, false);
+                ec.ModifyMask(EcRegisters.CameraCutoff, 0x40, false);
+                Thread.Sleep(200);
+                Console.WriteLine($"   AC 0x{ac:X2} → 0x{ec.Read(EcRegisters.AcRecovery):X2}   " +
+                                  $"CAM 0x{cam:X2} → 0x{ec.Read(EcRegisters.CameraCutoff):X2}");
+            }),
+            ("2. 关闭 Custom 模式", () =>
+            {
+                Console.WriteLine("2. 关闭 Custom 模式");
+                var cm = ec.Read(0x0706);
+                ec.Write(0x0706, 0x40);
+                Thread.Sleep(150);
+                Console.WriteLine($"   CUSTOM 0x{cm:X2} → 0x{ec.Read(0x0706):X2}");
+            }),
+            ("3. 清空 Custom 功耗墙", () =>
+            {
+                Console.WriteLine("3. 清空 Custom 功耗墙");
+                ec.Write(EcRegisters.CustomPl4, 0);
+                ec.Write(EcRegisters.CustomPl2, 0);
+                ec.Write(EcRegisters.CustomPl1, 0);
+                ec.Write(EcRegisters.CustomTcc, 0);
+                Thread.Sleep(150);
+                Console.WriteLine($"   PL1={ec.Read(EcRegisters.CustomPl1)} PL2={ec.Read(EcRegisters.CustomPl2)} " +
+                                  $"PL4={ec.Read(EcRegisters.CustomPl4)} TCC={ec.Read(EcRegisters.CustomTcc)}");
+            }),
+            ("4. 恢复 Balance 模式 (MODE_INDEX / FAN_CLAMP / TRIGGER)", () =>
+            {
+                Console.WriteLine("4. 恢复 Balance 模式");
+                var curMode = ec.Read(EcRegisters.ModeIndex);
+                ec.Write(EcRegisters.ModeIndex, (byte)((curMode & 0xE0) | (curMode & 0x01)));
+                Thread.Sleep(100);
 
-        // 2. 关闭 Custom 模式
-        Console.WriteLine("2. 关闭 Custom 模式");
-        var cm = ec.Read(0x0706);
-        ec.Write(0x0706, 0x40);
-        Thread.Sleep(150);
-        Console.WriteLine($"   CUSTOM 0x{cm:X2} → 0x{ec.Read(0x0706):X2}");
+                var clamp = ec.Read(EcRegisters.FanBoostClamp);
+                ec.ModifyMask(EcRegisters.FanBoostClamp, EcMasks.FanBoostClampBit, false);
+                Thread.Sleep(100);
 
-        // 3. 清空 Custom PL
-        Console.WriteLine("3. 清空 Custom 功耗墙");
-        ec.Write(EcRegisters.CustomPl4, 0);
-        ec.Write(EcRegisters.CustomPl2, 0);
-        ec.Write(EcRegisters.CustomPl1, 0);
-        ec.Write(EcRegisters.CustomTcc, 0);
-        Thread.Sleep(150);
-        Console.WriteLine($"   PL1={ec.Read(EcRegisters.CustomPl1)} PL2={ec.Read(EcRegisters.CustomPl2)} " +
-                          $"PL4={ec.Read(EcRegisters.CustomPl4)} TCC={ec.Read(EcRegisters.CustomTcc)}");
+                var trig = ec.Read(EcRegisters.TriggerByte);
+                ec.Write(EcRegisters.TriggerByte, (byte)(trig | EcMasks.TriggerRgbKb));
+                Thread.Sleep(200);
+                Console.WriteLine($"   MODE 0x{curMode:X2} → 0x{ec.Read(EcRegisters.ModeIndex):X2}   " +
+                                  $"CLAMP 0x{clamp:X2} → 0x{ec.Read(EcRegisters.FanBoostClamp):X2}");
+            }),
+            ("5. 清除 APExist 位 (AP_OEM_BYTE bit0)", () =>
+            {
+                Console.WriteLine("5. 清除 APExist 位 (AP_OEM_BYTE bit0)");
+                var ap = ec.Read(EcRegisters.ApOemByte);
+                ec.ModifyMask(EcRegisters.ApOemByte, 0x01, false);
+                Thread.Sleep(200);
+                Console.WriteLine($"   AP 0x{ap:X2} → 0x{ec.Read(EcRegisters.ApOemByte):X2}");
+            }),
+        };
 
-        // 4. 恢复 Balance 模式（初始值 MODE_INDEX=0x00, FAN_CLAMP=0x30）
-        Console.WriteLine("4. 恢复 Balance 模式 (MODE_INDEX=0x00, FAN_CLAMP=0x30)");
-        var curMode = ec.Read(EcRegisters.ModeIndex);
-        ec.Write(EcRegisters.ModeIndex, (byte)((curMode & 0xE0) | (curMode & 0x01)));
-        Thread.Sleep(100);
+        Console.WriteLine("将执行以下步骤:");
+        foreach (var step in steps)
+        {
+            Console.WriteLine($"  - {step.Name}");
+        }
 
-        var trig = ec.Read(EcRegisters.TriggerByte);
-        ec.Write(EcRegisters.TriggerByte, (byte)((trig & 0x10) | 0x20));
-        Thread.Sleep(100);
+        if (!HasYes(args) && !Console.IsInputRedirected)
+        {
+            Console.Write("确认执行?(y/N) ");
+            var answer = Console.ReadLine();
+            if (!string.Equals(answer?.Trim(), "y", StringComparison.OrdinalIgnoreCase))
+            {
+                Console.WriteLine("已取消,未做任何修改");
+                return 1;
+            }
+        }
 
-        var clamp = ec.Read(EcRegisters.FanBoostClamp);
-        ec.Write(EcRegisters.FanBoostClamp, 0x30);
-        Thread.Sleep(200);
-        Console.WriteLine($"   MODE 0x{curMode:X2} → 0x{ec.Read(EcRegisters.ModeIndex):X2}   " +
-                          $"CLAMP 0x{clamp:X2} → 0x{ec.Read(EcRegisters.FanBoostClamp):X2}");
+        var done = 0;
+        try
+        {
+            for (; done < steps.Length; done++)
+            {
+                steps[done].Run();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine();
+            Console.WriteLine($"执行失败: {ex.Message}");
+            Console.WriteLine($"已完成 {done}/{steps.Length} 步;失败于第 {done + 1} 步:{steps[done].Name}");
+            for (var i = done + 1; i < steps.Length; i++)
+            {
+                Console.WriteLine($"  未执行:{steps[i].Name}");
+            }
 
-        // 5. 清除 APExist（恢复 AP_OEM_BYTE = 0x80）
-        Console.WriteLine("5. 清除 APExist 位 (AP_OEM_BYTE → 0x80)");
-        var ap = ec.Read(EcRegisters.ApOemByte);
-        ec.Write(EcRegisters.ApOemByte, (byte)(ap & ~0x01));
-        Thread.Sleep(200);
-        Console.WriteLine($"   AP 0x{ap:X2} → 0x{ec.Read(EcRegisters.ApOemByte):X2}");
+            return 1;
+        }
 
         Console.WriteLine();
         Show(ec, "恢复后");
         Console.WriteLine();
-        Console.WriteLine("现在试试按机身模式切换键，看是否恢复循环。");
+        Console.WriteLine("现在试试按机身模式切换键,看是否恢复循环。");
 
         return 0;
     }
+
+    private static bool HasYes(string[] args) =>
+        args.Any(a => a.Equals("--yes", StringComparison.OrdinalIgnoreCase) || a.Equals("-y", StringComparison.OrdinalIgnoreCase));
 
     private static void Show(EcTransport ec, string tag)
     {

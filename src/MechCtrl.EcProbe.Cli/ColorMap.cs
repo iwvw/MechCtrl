@@ -2,6 +2,8 @@ using MechCtrl.Hardware;
 
 internal static class ColorMap
 {
+    private const byte ColorMask = 0xB0;
+
     public static int Run(string[] args)
     {
         using var ec = EcTransport.Open();
@@ -22,17 +24,17 @@ internal static class ColorMap
 
         var codes = new (byte Code, string Guess)[] 
         {
-            (0xA0, "推测: 办公/绿"),
-            (0x30, "推测: 平衡/蓝"),
-            (0x20, "推测: 狂暴/红"),
+            (0xA0, "办公/绿"),
+            (0x00, "平衡/蓝"),
+            (0x10, "狂暴/红"),
         };
 
         foreach (var (code, guess) in codes)
         {
             Console.WriteLine($"──────── 设置 CLAMP = 0x{code:X2}  ({guess}) ────────");
 
-            var boostBit = (byte)(ec.Read(EcRegisters.FanBoostClamp) & EcMasks.FanBoostClampBit);
-            ec.Write(EcRegisters.FanBoostClamp, (byte)((code & ~EcMasks.FanBoostClampBit) | boostBit));
+            var cur = ec.Read(EcRegisters.FanBoostClamp);
+            ec.Write(EcRegisters.FanBoostClamp, (byte)((cur & ~ColorMask) | (code & ColorMask)));
             Thread.Sleep(500);
 
             Console.WriteLine($"   回读 = 0x{ec.Read(EcRegisters.FanBoostClamp):X2}");

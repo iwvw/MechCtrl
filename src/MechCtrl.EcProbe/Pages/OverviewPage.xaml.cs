@@ -24,6 +24,7 @@ public sealed partial class OverviewPage : Page
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         _session.SnapshotUpdated += OnSnapshot;
+        _session.ModeChanged += OnModeChanged;
 
         CpuNameText.Text = _session.CpuName;
 
@@ -71,16 +72,23 @@ public sealed partial class OverviewPage : Page
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         _session.SnapshotUpdated -= OnSnapshot;
+        _session.ModeChanged -= OnModeChanged;
     }
 
     private void OnSnapshot(LiveSnapshot snapshot) => Render(snapshot);
 
-    private void Render(LiveSnapshot s)
+    private void OnModeChanged(PowerMode mode) => RenderModeChip(mode);
+
+    private void RenderModeChip(PowerMode mode)
     {
-        var mode = s.Mode;
         ModeChipText.Text = $"{ModeVisual.Name(mode)}模式";
         ModeChipIcon.Glyph = ModeVisual.Glyph(mode);
         ModeChipIcon.Foreground = ModeVisual.Brush(mode);
+    }
+
+    private void Render(LiveSnapshot s)
+    {
+        RenderModeChip(_session.QKey.CurrentMode);
         FanBoostChipText.Text = s.FanBoost ? "风扇强冷 开" : "风扇强冷 关";
 
         CpuFanValue.Text = s.CpuFanRpm > 0 ? s.CpuFanRpm.ToString() : "--";
@@ -101,6 +109,7 @@ public sealed partial class OverviewPage : Page
         {
             CpuTempValue.Text = "--";
             CpuTempBar.Value = 30;
+            CpuTempBar.Fill = GaugeVisual.Brush(GaugeVisual.ForCpuTemperature(30));
         }
 
         if (s.Gpu is { } gpu)
@@ -122,8 +131,10 @@ public sealed partial class OverviewPage : Page
         {
             GpuTempValue.Text = "--";
             GpuTempBar.Value = 30;
+            GpuTempBar.Fill = GaugeVisual.Brush(GaugeVisual.ForGpuTemperature(30));
             GpuUsageValue.Text = "--%";
             GpuUsageBar.Value = 0;
+            GpuUsageBar.Fill = GaugeVisual.Brush(GaugeVisual.ForLoad(0));
             GpuPowerValue.Text = "--";
             GpuVramValue.Text = "--";
             GpuClockValue.Text = "--";
@@ -170,6 +181,11 @@ public sealed partial class OverviewPage : Page
 
             _ = DispatcherQueue.TryEnqueue(() =>
             {
+                if (!IsLoaded)
+                {
+                    return;
+                }
+
                 CpuTurboValue.Text = turbo;
                 TurboChipText.Text = turbo switch
                 {

@@ -13,33 +13,64 @@ internal static class BacklightColor
 
         var cmd = args.Length > 0 ? args[0] : "cycle";
 
-        if (cmd == "cycle")
+        if (cmd == "set")
         {
-            CycleColors(ec);
-        }
-        else if (cmd == "set" && args.Length >= 4)
-        {
-            SetColor(ec, byte.Parse(args[1]), byte.Parse(args[2]), byte.Parse(args[3]));
-        }
-        else if (cmd == "brightness")
-        {
-            CycleBrightness(ec);
-        }
-        else if (cmd == "off")
-        {
-            SetOff(ec);
-        }
-        else
-        {
-            Console.WriteLine("命令:");
-            Console.WriteLine("  cycle                    循环 6 种颜色");
-            Console.WriteLine("  set <r> <g> <b>          设置颜色 (0-255)");
-            Console.WriteLine("  brightness               循环 4 档亮度");
-            Console.WriteLine("  off                      关闭背光");
-            return 2;
+            if (args.Length < 4 ||
+                !byte.TryParse(args[1], out var r) ||
+                !byte.TryParse(args[2], out var g) ||
+                !byte.TryParse(args[3], out var b))
+            {
+                PrintUsage();
+                return 2;
+            }
+
+            RunGuarded(ec, () => SetColor(ec, r, g, b));
+            return 0;
         }
 
-        return 0;
+        if (cmd == "cycle")
+        {
+            RunGuarded(ec, () => CycleColors(ec));
+            return 0;
+        }
+
+        if (cmd == "brightness")
+        {
+            RunGuarded(ec, () => CycleBrightness(ec));
+            return 0;
+        }
+
+        if (cmd == "off-test")
+        {
+            RunGuarded(ec, () => SetOff(ec));
+            return 0;
+        }
+
+        PrintUsage();
+        return 2;
+    }
+
+    private static void PrintUsage()
+    {
+        Console.WriteLine("命令:");
+        Console.WriteLine("  cycle                    循环 6 种颜色");
+        Console.WriteLine("  set <r> <g> <b>          设置颜色 (0-255)");
+        Console.WriteLine("  brightness               循环 4 档亮度");
+        Console.WriteLine("  off-test                 关闭背光 5 秒后自动重开");
+    }
+
+    private static readonly ushort[] TrackedRegisters = { 0x078C, 0x0767, 0x0769, 0x076A, 0x076B };
+
+    private static void RunGuarded(EcTransport ec, Action action)
+    {
+        var backup = new Dictionary<ushort, byte>();
+        foreach (var addr in TrackedRegisters)
+        {
+            backup[addr] = ec.Read(addr);
+        }
+
+        using var guard = new EcRestoreGuard(ec, backup);
+        action();
     }
 
     /// <summary>
@@ -177,7 +208,7 @@ internal static class BacklightColor
 
     private static void SetOff(EcTransport ec)
     {
-        Console.WriteLine("关闭背光");
+        Console.WriteLine("关闭背光测试");
         Apply(ec, false, 0, 0, 0, 0);
         Console.WriteLine($"回读 BL=0x{ec.Read(EcRegisters.BacklightWhite):X2}");
         Console.WriteLine();
@@ -185,5 +216,54 @@ internal static class BacklightColor
         Thread.Sleep(5000);
         Apply(ec, true, 3, 255, 255, 255);
         Console.WriteLine($"已开启 BL=0x{ec.Read(EcRegisters.BacklightWhite):X2}");
+    }
+}
+
+internal sealed class EcRestoreGuard : IDisposable
+{
+    private readonly EcTransport _ec;
+    private readonly IReadOnlyDictionary<ushort, byte> _backup;
+    private readonly ConsoleCancelEventHandler _handler;
+    private int _restored;
+
+    public EcRestoreGuard(EcTransport ec, IReadOnlyDictionary<ushort, byte> backup)
+    {
+        _ec = ec;
+        _backup = backup;
+        _handler = OnCancel;
+        Console.CancelKeyPress += _handler;
+    }
+
+    public void RestoreOnce()
+    {
+        if (Interlocked.Exchange(ref _restored, 1) != 0)
+        {
+            return;
+        }
+
+        foreach (var (addr, value) in _backup)
+        {
+            try
+            {
+                _ec.Write(addr, value);
+            }
+            catch
+            {
+            }
+        }
+    }
+
+    private void OnCancel(object? sender, ConsoleCancelEventArgs e)
+    {
+        e.Cancel = true;
+        Console.WriteLine();
+        Console.WriteLine("收到 Ctrl+C，正在恢复寄存器...");
+        RestoreOnce();
+        Environment.Exit(1);
+    }
+
+    public void Dispose()
+    {
+        Console.CancelKeyPress -= _handler;
     }
 }

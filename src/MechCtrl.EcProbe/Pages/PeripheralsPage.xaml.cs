@@ -105,6 +105,8 @@ public sealed partial class PeripheralsPage : Page
                     {
                         BatteryStatusText.Text = batteryText;
                     }
+
+                    UpdateBacklightLevelButtons();
                 }
                 finally
                 {
@@ -147,7 +149,7 @@ public sealed partial class PeripheralsPage : Page
         });
     }
 
-    private void RefreshBattery()
+    private void RefreshBattery(string? prefix = null)
     {
         _ = Task.Run(() =>
         {
@@ -164,6 +166,11 @@ public sealed partial class PeripheralsPage : Page
 
             if (text is not null)
             {
+                if (prefix is not null)
+                {
+                    text = $"{prefix}\n{text}";
+                }
+
                 DispatcherQueue.TryEnqueue(() => BatteryStatusText.Text = text);
             }
         });
@@ -174,15 +181,25 @@ public sealed partial class PeripheralsPage : Page
         $"电量 {battery.ChargePercent}% {(battery.Charging ? "充电中" : "未充电")} " +
         $"{(battery.LimitEnforced ? "· 阈值已生效" : "")}";
 
+    private void UpdateBacklightLevelButtons()
+    {
+        BacklightLevel0.IsChecked = _backlightLevel == 0;
+        BacklightLevel1.IsChecked = _backlightLevel == 1;
+        BacklightLevel2.IsChecked = _backlightLevel == 2;
+        BacklightLevel3.IsChecked = _backlightLevel == 3;
+        BacklightLevel4.IsChecked = _backlightLevel == 4;
+    }
+
     private async void OnBacklightLevelClick(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: string tag } || !int.TryParse(tag, out var level))
+        if (sender is not Microsoft.UI.Xaml.Controls.Primitives.ButtonBase { Tag: string tag } || !int.TryParse(tag, out var level))
         {
             return;
         }
 
         level = Math.Clamp(level, 0, 4);
         _backlightLevel = level;
+        UpdateBacklightLevelButtons();
 
         await ApplyBacklightAsync(level > 0, level, _r, _g, _b);
     }
@@ -195,18 +212,22 @@ public sealed partial class PeripheralsPage : Page
         }
 
         var parts = tag.Split(',');
-        if (parts.Length != 3)
+        if (parts.Length != 3 ||
+            !byte.TryParse(parts[0], out var r) ||
+            !byte.TryParse(parts[1], out var g) ||
+            !byte.TryParse(parts[2], out var b))
         {
             return;
         }
 
-        _r = byte.Parse(parts[0]);
-        _g = byte.Parse(parts[1]);
-        _b = byte.Parse(parts[2]);
+        _r = r;
+        _g = g;
+        _b = b;
 
         if (_backlightLevel <= 0)
         {
             _backlightLevel = 1;
+            UpdateBacklightLevelButtons();
         }
 
         await ApplyBacklightAsync(true, _backlightLevel, _r, _g, _b);
@@ -322,11 +343,7 @@ public sealed partial class PeripheralsPage : Page
                     _session.Battery.SetLimit(limit);
                 }
 
-                DispatcherQueue.TryEnqueue(() =>
-                {
-                    BatteryStatusText.Text = $"✓ 已设置充电上限 {label}";
-                    RefreshBattery();
-                });
+                DispatcherQueue.TryEnqueue(() => RefreshBattery($"✓ 已设置充电上限 {label}"));
             }
             catch (Exception ex)
             {

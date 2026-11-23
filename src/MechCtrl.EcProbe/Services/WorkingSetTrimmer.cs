@@ -62,7 +62,7 @@ internal static class WorkingSetTrimmer
                 return false;
             }
 
-            if (Environment.TickCount64 - _lastTrimMs < MinTrimIntervalMs)
+            if (!force && Environment.TickCount64 - _lastTrimMs < MinTrimIntervalMs)
             {
                 return false;
             }
@@ -92,9 +92,8 @@ internal static class WorkingSetTrimmer
         try
         {
             GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
-            GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, blocking: false, compacting: false);
             GC.WaitForPendingFinalizers();
-            GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
         }
         catch
         {

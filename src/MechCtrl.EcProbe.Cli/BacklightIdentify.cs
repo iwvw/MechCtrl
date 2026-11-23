@@ -26,7 +26,13 @@ internal static class BacklightIdentify
             return 1;
         }
 
-        var index = args.Length > 0 ? int.Parse(args[0]) : 0;
+        var index = 0;
+        if (args.Length > 0 && !int.TryParse(args[0], out index))
+        {
+            Console.WriteLine($"用法: blid <索引 0..{Candidates.Length - 1}>");
+            return 2;
+        }
+
         if (index < 0 || index >= Candidates.Length)
         {
             Console.WriteLine($"索引范围 0..{Candidates.Length - 1}");

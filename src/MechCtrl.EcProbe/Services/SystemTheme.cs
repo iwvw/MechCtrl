@@ -6,8 +6,9 @@ internal static class SystemTheme
 {
     private static readonly UISettings Settings = new();
     private static bool _started;
+    private static volatile bool _isDark = Compute();
 
-    public static bool IsDark { get; private set; } = Compute();
+    public static bool IsDark => _isDark;
 
     public static event Action? Changed;
 
@@ -22,15 +23,27 @@ internal static class SystemTheme
         Settings.ColorValuesChanged += OnColorValuesChanged;
     }
 
-    private static void OnColorValuesChanged(UISettings sender, object args)
+    public static void Stop()
     {
-        var dark = Compute();
-        if (dark == IsDark)
+        if (!_started)
         {
             return;
         }
 
-        IsDark = dark;
+        _started = false;
+        Settings.ColorValuesChanged -= OnColorValuesChanged;
+        Changed = null;
+    }
+
+    private static void OnColorValuesChanged(UISettings sender, object args)
+    {
+        var dark = Compute();
+        if (dark == _isDark)
+        {
+            return;
+        }
+
+        _isDark = dark;
         App.Ui?.TryEnqueue(() => Changed?.Invoke());
     }
 

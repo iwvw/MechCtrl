@@ -92,7 +92,7 @@ public sealed partial class DebugPage : Page
 
         var path = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
-            $"ec_snapshot_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
+            $"ec_snapshot_{DateTime.Now:yyyyMMdd_HHmmss_fff}.txt");
 
         StatusText.Text = "正在读取 EC...";
 
@@ -111,21 +111,24 @@ public sealed partial class DebugPage : Page
 
         try
         {
-            using var writer = new StreamWriter(path);
-
-            var identity = _session.Identity;
-            writer.WriteLine($"EC 快照  {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
-            writer.WriteLine($"机型  {identity.SystemManufacturer} {identity.SystemProductName}");
-            writer.WriteLine($"主板  {identity.BaseBoardProduct}   BIOS {identity.BiosVersion}");
-            writer.WriteLine($"EC    {_session.Ec.Kind}");
-            writer.WriteLine();
-            writer.WriteLine("ADDR   HEX   DEC");
-            writer.WriteLine(new string('-', 24));
-
-            foreach (var (addr, value) in entries)
+            await Task.Run(() =>
             {
-                writer.WriteLine($"0x{addr:X4}  0x{value:X2}  {value,3}");
-            }
+                var identity = _session.Identity;
+                using var writer = new StreamWriter(path);
+
+                writer.WriteLine($"EC 快照  {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+                writer.WriteLine($"机型  {identity.SystemManufacturer} {identity.SystemProductName}");
+                writer.WriteLine($"主板  {identity.BaseBoardProduct}   BIOS {identity.BiosVersion}");
+                writer.WriteLine($"EC    {_session.Ec.Kind}");
+                writer.WriteLine();
+                writer.WriteLine("ADDR   HEX   DEC");
+                writer.WriteLine(new string('-', 24));
+
+                foreach (var (addr, value) in entries)
+                {
+                    writer.WriteLine($"0x{addr:X4}  0x{value:X2}  {value,3}");
+                }
+            });
 
             StatusText.Text = $"快照已导出：{path}";
         }
@@ -161,8 +164,18 @@ public sealed partial class DebugPage : Page
         {
             try
             {
-                _session.QKey.SetMode(PowerMode.Balance);
-                DispatcherQueue.TryEnqueue(() => StatusText.Text = "已复位到平衡模式");
+                var result = _session.Orchestrator.ApplyMode(PowerMode.Balance);
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (!IsLoaded)
+                    {
+                        return;
+                    }
+
+                    StatusText.Text = result.EcOk && result.TurboOk
+                        ? "已复位到平衡模式"
+                        : $"已复位到平衡模式：{result.Detail}";
+                });
             }
             catch (Exception ex)
             {

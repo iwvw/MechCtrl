@@ -95,11 +95,7 @@ public sealed partial class MainWindow : Window
         if (startMinimized)
         {
             _appWindow.Hide();
-            _ = DispatcherQueue.TryEnqueue(async () =>
-            {
-                await Task.Delay(2000);
-                WorkingSetTrimmer.CompactAndTrim("后台启动就绪");
-            });
+            ScheduleDelayedTrim("后台启动就绪", 2000);
         }
         else
         {
@@ -222,6 +218,7 @@ public sealed partial class MainWindow : Window
         var main = App.Main;
         if (main is null)
         {
+            Log.Warn("dispatch dropped: main window is unavailable");
             return;
         }
 
@@ -237,9 +234,17 @@ public sealed partial class MainWindow : Window
 
     private void OnActivated(object sender, WindowActivatedEventArgs args)
     {
-        WorkingSetTrimmer.BeginActivity("MainWindow");
-        RestorePageContent();
-        SetMonitorBackground(false);
+        if (args.WindowActivationState == WindowActivationState.Deactivated)
+        {
+            WorkingSetTrimmer.EndActivity("MainWindow");
+            SetMonitorBackground(true);
+        }
+        else
+        {
+            WorkingSetTrimmer.BeginActivity("MainWindow");
+            RestorePageContent();
+            SetMonitorBackground(false);
+        }
 
         if (!_sizeApplied)
         {
@@ -451,11 +456,25 @@ public sealed partial class MainWindow : Window
         _appWindow.Hide();
         ReleasePageContent();
 
-        _ = DispatcherQueue.TryEnqueue(async () =>
+        ScheduleDelayedTrim("主窗口隐藏", 1200);
+    }
+
+    private void ScheduleDelayedTrim(string reason, int delayMs)
+    {
+        _ = DispatcherQueue.TryEnqueue(() => _ = DelayedTrimAsync(reason, delayMs));
+    }
+
+    private static async Task DelayedTrimAsync(string reason, int delayMs)
+    {
+        try
         {
-            await Task.Delay(1200);
-            WorkingSetTrimmer.CompactAndTrim("主窗口隐藏");
-        });
+            await Task.Delay(delayMs);
+            WorkingSetTrimmer.CompactAndTrim(reason);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"delayed trim failed: {ex.Message}");
+        }
     }
 
     private string? _lastNavTag;
@@ -485,6 +504,7 @@ public sealed partial class MainWindow : Window
             }
 
             NavFrame.Content = null;
+            NavFrame.BackStack.Clear();
             _initialPageLoaded = false;
         }
         catch (Exception ex)
@@ -570,6 +590,8 @@ public sealed partial class MainWindow : Window
     }
 
     public void RefreshFlyoutContent() => _flyout?.RefreshControls();
+
+    public void ApplyAutoHideSetting() => _flyout?.ApplyAutoHideSetting();
 
     public void ApplyBackdrop(string style)
     {        TrySetBackdrop(style);
@@ -666,9 +688,24 @@ public sealed partial class MainWindow : Window
 
     public void ToggleFanBoost()
     {
-        var session = HardwareSession.Current;
-        if (!session.IsAvailable)
+        HardwareSession session;
+        try
         {
+            session = HardwareSession.Current;
+            if (!session.IsAvailable)
+            {
+                return;
+            }
+
+            if (session.Flags is { } flags && !flags.FanBoost)
+            {
+                Dispatch(() => App.EnsureOsd().PresentText("\uE783", "此机型不支持风扇强冷"));
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"fan boost availability check failed: {ex.Message}");
             return;
         }
 
@@ -676,13 +713,8 @@ public sealed partial class MainWindow : Window
         {
             try
             {
-                var before = session.Ec.Read(EcRegisters.FanBoostClamp);
-                var enable = (before & EcMasks.FanBoostClampBit) == 0;
-                var target = enable
-                    ? (byte)(before | EcMasks.FanBoostClampBit)
-                    : (byte)(before & ~EcMasks.FanBoostClampBit);
-
-                session.Ec.Write(EcRegisters.FanBoostClamp, target);
+                var enable = (session.Ec.Read(EcRegisters.FanBoostClamp) & EcMasks.FanBoostClampBit) == 0;
+                session.Ec.ModifyMask(EcRegisters.FanBoostClamp, EcMasks.FanBoostClampBit, enable);
 
                 Dispatch(() =>
                 {
@@ -823,7 +855,7 @@ public sealed partial class MainWindow : Window
 
     private void Navigate(Type pageType)
     {
-        if (NavFrame.CurrentSourcePageType == pageType)
+        if (NavFrame.Content is not null && NavFrame.CurrentSourcePageType == pageType)
         {
             return;
         }
@@ -838,35 +870,76 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        args.Cancel = true;
+
         if (!App.Settings.CloseToTray || !App.Settings.ShowTrayIcon)
         {
-            ExitFromTray();
+            _ = DispatcherQueue.TryEnqueue(ExitFromTray);
             return;
         }
 
-        args.Cancel = true;
         HideToTray();
     }
 
     private void ExitFromTray()
     {
+        if (_forceExit)
+        {
+            return;
+        }
+
         _forceExit = true;
 
         UnregisterGlobalHotkeys();
+        UnregisterPowerNotifications();
         _tray.Dispose();
 
         SettingsStore.FlushNow();
         Log.Flush();
 
-        _flyout?.CloseFlyout();
+        try
+        {
+            _flyout?.CloseFlyout();
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"close flyout failed: {ex.Message}");
+        }
         _flyout = null;
 
-        HardwareSession.Current.Dispose();
-        App.Osd?.CloseOverlay();
+        try
+        {
+            App.Osd?.CloseOverlay();
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"close osd failed: {ex.Message}");
+        }
 
-        _appWindow.Destroy();
+        try
+        {
+            HardwareSession.Current.Dispose();
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"dispose hardware session failed: {ex.Message}");
+        }
 
-        Environment.Exit(0);
+        try
+        {
+            Application.Current.Exit();
+
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(5000);
+                Environment.Exit(0);
+            });
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "application exit failed");
+            Environment.Exit(0);
+        }
     }
 
     public void UpdateTray()
@@ -885,19 +958,31 @@ public sealed partial class MainWindow : Window
 
     private void RegisterGlobalHotkeys()
     {
-        const uint modifiers = 0x0001 | 0x0002;
+        const uint modifiers = 0x0001 | 0x0002 | 0x4000;
 
+        TryRegisterHotkey(HotkeyOffice, "Ctrl+Alt+1 省电", modifiers, 0x31);
+        TryRegisterHotkey(HotkeyBalance, "Ctrl+Alt+2 均衡", modifiers, 0x32);
+        TryRegisterHotkey(HotkeyTurbo, "Ctrl+Alt+3 性能", modifiers, 0x33);
+        TryRegisterHotkey(HotkeyFanBoost, "Ctrl+Alt+F 强冷", modifiers, 0x46);
+        TryRegisterHotkey(HotkeyBacklight, "Ctrl+Alt+K 键盘灯", modifiers, 0x4B);
+    }
+
+    private void TryRegisterHotkey(int id, string name, uint modifiers, uint vk)
+    {
         try
         {
-            _ = RegisterHotKey(_hwnd, HotkeyOffice, modifiers, 0x31);
-            _ = RegisterHotKey(_hwnd, HotkeyBalance, modifiers, 0x32);
-            _ = RegisterHotKey(_hwnd, HotkeyTurbo, modifiers, 0x33);
-            _ = RegisterHotKey(_hwnd, HotkeyFanBoost, modifiers, 0x46);
-            _ = RegisterHotKey(_hwnd, HotkeyBacklight, modifiers, 0x4B);
+            if (RegisterHotKey(_hwnd, id, modifiers, vk))
+            {
+                Log.Info($"hotkey registered: {name} (mods=0x{modifiers:X}, vk=0x{vk:X2})");
+            }
+            else
+            {
+                Log.Warn($"hotkey registration failed: {name} (win32={System.Runtime.InteropServices.Marshal.GetLastWin32Error()})");
+            }
         }
         catch (Exception ex)
         {
-            Log.Warn($"register hotkeys failed: {ex.Message}");
+            Log.Warn($"hotkey registration failed: {name}: {ex.Message}");
         }
     }
 
@@ -992,6 +1077,28 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private void UnregisterPowerNotifications()
+    {
+        try
+        {
+            if (_powerNotifyHandle != IntPtr.Zero)
+            {
+                UnregisterSuspendResumeNotification(_powerNotifyHandle);
+                _powerNotifyHandle = IntPtr.Zero;
+            }
+
+            if (_powerSubclassProc is not null)
+            {
+                RemoveWindowSubclass(_hwnd, _powerSubclassProc, 2);
+                _powerSubclassProc = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"unregister power notifications failed: {ex.Message}");
+        }
+    }
+
     private IntPtr PowerSubclassProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam, uint id, IntPtr data)
     {
         const uint WmPowerBroadcast = 0x0218;
@@ -1020,6 +1127,9 @@ public sealed partial class MainWindow : Window
 
     [System.Runtime.InteropServices.DllImport("comctl32.dll", SetLastError = true)]
     private static extern bool SetWindowSubclass(IntPtr hWnd, SUBCLASSPROC pfnSubclass, uint uIdSubclass, IntPtr dwRefData);
+
+    [System.Runtime.InteropServices.DllImport("comctl32.dll", SetLastError = true)]
+    private static extern bool RemoveWindowSubclass(IntPtr hWnd, SUBCLASSPROC pfnSubclass, uint uIdSubclass);
 
     [System.Runtime.InteropServices.DllImport("comctl32.dll")]
     private static extern IntPtr DefSubclassProc(IntPtr hWnd, uint uMsg, IntPtr wParam, IntPtr lParam);

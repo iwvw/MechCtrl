@@ -4,6 +4,13 @@ internal static class BacklightProtocol
 {
     private const ushort AddrCustomMode = 0x0706;
 
+    private static readonly ushort[] BackupRegisters =
+    {
+        0x078C, 0x0767, 0x0769, 0x076A, 0x076B,
+        0x078D, 0x078F, 0x0748, 0x0749, 0x074A, 0x074B,
+        0x07A0, 0x07A1, 0x07A2, 0x07A3,
+    };
+
     public static int Run(string[] args)
     {
         using var ec = EcTransport.Open();
@@ -62,8 +69,8 @@ internal static class BacklightProtocol
         Console.WriteLine($"BACKLIGHT_WHITE (0x078C) = 0x{bl:X2}  ({bl:D3} = 0b{Convert.ToString(bl, 2).PadLeft(8, '0')})");
         Console.WriteLine($"  bit0 单色模式使能 = {(bl & 0x01) != 0}");
         Console.WriteLine($"  bit1 供电禁用     = {(bl & 0x02) != 0}");
-        Console.WriteLine($"  bit4 基底使能     = {(bl & 0x10) != 0}");
-        Console.WriteLine($"  bit7:4 亮度档位   = 0x{bl >> 4:X1}  (0x3=1档 0x5=2档 0x7=3档 0x9=4档)");
+        Console.WriteLine($"  bit4 锁存提交标志 = {(bl & 0x10) != 0}  (EC 自动清除)");
+        Console.WriteLine($"  bit7:4 亮度档位   = 0x{bl >> 4:X1}  (回读 0x2/0x4/0x6/0x8 = 1~4 档;写入值 0x3/0x5/0x7/0x9)");
         Console.WriteLine($"  低4位             = 0x{bl & 0x0F:X1}");
         Console.WriteLine();
 
@@ -87,6 +94,8 @@ internal static class BacklightProtocol
         Console.WriteLine("如果当前灯是灭的，写入锁存后可能点亮；如果是亮的，可能刷新。");
         Console.WriteLine();
 
+        SaveBackup(ec);
+
         var before = ec.Read(EcRegisters.TriggerByte);
         Console.WriteLine($"TRIGGER_BYTE 前 = 0x{before:X2}");
 
@@ -108,6 +117,8 @@ internal static class BacklightProtocol
         Console.WriteLine("  3. 写 RGB_R/G/B（0..50 刻度）");
         Console.WriteLine("  4. 再写 TRIGGER_BYTE 提交");
         Console.WriteLine();
+
+        SaveBackup(ec);
 
         var origBl = ec.Read(EcRegisters.BacklightWhite);
         var origTrig = ec.Read(EcRegisters.TriggerByte);
@@ -179,6 +190,8 @@ internal static class BacklightProtocol
         Console.WriteLine("=== 单色白光协议测试（apply_monochrome_white_ec）===");
         Console.WriteLine();
 
+        SaveBackup(ec);
+
         var origBl = ec.Read(EcRegisters.BacklightWhite);
         Console.WriteLine($"原始 BACKLIGHT_WHITE = 0x{origBl:X2}");
         Console.WriteLine();
@@ -249,11 +262,26 @@ internal static class BacklightProtocol
         }
     }
 
+    private static string BackupPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
+        "ec_lighting_backup.txt");
+
+    private static void SaveBackup(EcTransport ec)
+    {
+        var lines = new List<string>();
+        foreach (var addr in BackupRegisters)
+        {
+            lines.Add($"{addr:X4}={ec.Read(addr):X2}");
+        }
+
+        File.WriteAllLines(BackupPath, lines);
+        Console.WriteLine($"已快照 {lines.Count} 个寄存器到 {BackupPath}");
+        Console.WriteLine();
+    }
+
     private static void Restore(EcTransport ec)
     {
-        var backup = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
-            "ec_lighting_backup.txt");
+        var backup = BackupPath;
 
         if (!File.Exists(backup))
         {
@@ -274,5 +302,10 @@ internal static class BacklightProtocol
             ec.Write(addr, val);
             Console.WriteLine($"0x{addr:X4} ← 0x{val:X2}");
         }
+
+        Thread.Sleep(80);
+        var trig = ec.Read(EcRegisters.TriggerByte);
+        ec.Write(EcRegisters.TriggerByte, (byte)((trig & ~0x80) | 0x20));
+        Console.WriteLine("已锁存 TRIGGER_BYTE |= 0x20");
     }
 }

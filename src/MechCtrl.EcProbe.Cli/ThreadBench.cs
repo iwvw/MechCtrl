@@ -52,10 +52,11 @@ internal static class ThreadBench
         var cpuStart = proc.TotalProcessorTime.TotalMilliseconds;
         var sw = Stopwatch.StartNew();
         var count = 0;
+        var failures = 0;
 
         while (sw.Elapsed.TotalSeconds < seconds)
         {
-            try { action(); } catch { }
+            try { action(); } catch { failures++; }
             count++;
             Thread.Sleep(intervalMs);
         }
@@ -66,6 +67,10 @@ internal static class ThreadBench
         var pct = cpuMs / sw.Elapsed.TotalMilliseconds * 100;
 
         Console.WriteLine($"{name,-24} 采样 {count,3} 次   CPU {cpuMs,7:N0} ms = {pct,5:F2}%   单次 {cpuMs / Math.Max(count, 1),7:F3} ms");
+        if (failures > 0)
+        {
+            Console.WriteLine($"{name,-24} 失败 {failures} 次");
+        }
     }
 }
 
