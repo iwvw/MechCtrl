@@ -1,5 +1,5 @@
 param(
-    [string]$Version = "0.1.0",
+    [string]$Version = "",
     [string]$Configuration = "Release",
     [string]$OutputDir,
     [switch]$SkipPublish
@@ -10,6 +10,15 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 if (-not $OutputDir) {
     $OutputDir = Join-Path $root "artifacts"
+}
+
+if (-not $Version) {
+    $propsPath = Join-Path $root "Directory.Build.props"
+    if (Test-Path -LiteralPath $propsPath) {
+        [xml]$props = Get-Content -LiteralPath $propsPath
+        $Version = @($props.Project.PropertyGroup.Version | Where-Object { $_ })[0]
+    }
+    if (-not $Version) { $Version = "0.0.0" }
 }
 
 $publishDir = Join-Path $root "artifacts\publish"
@@ -36,11 +45,9 @@ if (-not $SkipPublish) {
     dotnet publish $project `
         -c $Configuration `
         -r win-x64 `
+        -p:Platform=x64 `
         --self-contained false `
         -p:Version=$Version `
-        -p:AssemblyVersion="$Version.0" `
-        -p:FileVersion="$Version.0" `
-        -p:InformationalVersion=$Version `
         -o $publishDir
 
     if ($LASTEXITCODE -ne 0) {

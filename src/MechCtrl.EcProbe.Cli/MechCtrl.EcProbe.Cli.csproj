@@ -3,6 +3,8 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
     <RootNamespace>MechCtrl.EcProbe.Cli</RootNamespace>
     <ImplicitUsings>enable</ImplicitUsings>
     <StartupObject>Entry</StartupObject>
