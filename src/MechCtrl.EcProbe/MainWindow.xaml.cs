@@ -892,10 +892,6 @@ public sealed partial class MainWindow : Window
 
         UnregisterGlobalHotkeys();
         UnregisterPowerNotifications();
-        _tray.Dispose();
-
-        SettingsStore.FlushNow();
-        Log.Flush();
 
         try
         {
@@ -916,6 +912,8 @@ public sealed partial class MainWindow : Window
             Log.Warn($"close osd failed: {ex.Message}");
         }
 
+        _tray.Dispose();
+
         try
         {
             HardwareSession.Current.Dispose();
@@ -925,21 +923,10 @@ public sealed partial class MainWindow : Window
             Log.Warn($"dispose hardware session failed: {ex.Message}");
         }
 
-        try
-        {
-            Application.Current.Exit();
+        SettingsStore.FlushNow();
+        Log.Flush();
 
-            _ = Task.Run(async () =>
-            {
-                await Task.Delay(5000);
-                Environment.Exit(0);
-            });
-        }
-        catch (Exception ex)
-        {
-            Log.Error(ex, "application exit failed");
-            Environment.Exit(0);
-        }
+        Environment.Exit(0);
     }
 
     public void UpdateTray()

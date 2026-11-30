@@ -462,6 +462,14 @@ internal sealed class TrayIconService : IDisposable
 
         try
         {
+            icon.ContextFlyout?.Hide();
+        }
+        catch
+        {
+        }
+
+        try
+        {
             if (icon.TrayIcon.IsCreated)
             {
                 _ = icon.TrayIcon.TryRemove();

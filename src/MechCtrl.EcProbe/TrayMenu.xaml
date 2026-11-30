@@ -33,31 +33,33 @@
 
                 <MenuFlyoutSeparator />
 
-                <MenuFlyoutSubItem x:Name="TrayModeMenu" FontSize="13" Text="功耗模式">
-                    <MenuFlyoutSubItem.Icon>
+                <MenuFlyoutItem x:Name="TrayModeHeader" FontSize="12" IsEnabled="False" Text="功耗模式">
+                    <MenuFlyoutItem.Icon>
                         <FontIcon FontSize="14" Glyph="&#xE945;" />
-                    </MenuFlyoutSubItem.Icon>
-                    <MenuFlyoutItem x:Name="TrayOfficeItem" FontSize="13" Text="办公">
-                        <MenuFlyoutItem.Icon>
-                            <FontIcon FontSize="14" Glyph="&#xE9D9;" />
-                        </MenuFlyoutItem.Icon>
-                    </MenuFlyoutItem>
-                    <MenuFlyoutItem x:Name="TrayBalanceItem" FontSize="13" Text="平衡">
-                        <MenuFlyoutItem.Icon>
-                            <FontIcon FontSize="14" Glyph="&#xE9D2;" />
-                        </MenuFlyoutItem.Icon>
-                    </MenuFlyoutItem>
-                    <MenuFlyoutItem x:Name="TrayTurboItem" FontSize="13" Text="狂暴">
-                        <MenuFlyoutItem.Icon>
-                            <FontIcon FontSize="14" Glyph="&#xE945;" />
-                        </MenuFlyoutItem.Icon>
-                    </MenuFlyoutItem>
-                    <MenuFlyoutItem x:Name="TrayCustomItem" FontSize="13" Text="自定义">
-                        <MenuFlyoutItem.Icon>
-                            <FontIcon FontSize="14" Glyph="&#xE713;" />
-                        </MenuFlyoutItem.Icon>
-                    </MenuFlyoutItem>
-                </MenuFlyoutSubItem>
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+                <MenuFlyoutItem x:Name="TrayOfficeItem" FontSize="13" Text="办公">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon FontSize="14" Glyph="&#xE9D9;" />
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+                <MenuFlyoutItem x:Name="TrayBalanceItem" FontSize="13" Text="平衡">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon FontSize="14" Glyph="&#xE9D2;" />
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+                <MenuFlyoutItem x:Name="TrayTurboItem" FontSize="13" Text="狂暴">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon FontSize="14" Glyph="&#xE945;" />
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+                <MenuFlyoutItem x:Name="TrayCustomItem" FontSize="13" Text="自定义">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon FontSize="14" Glyph="&#xE713;" />
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+
+                <MenuFlyoutSeparator />
 
                 <MenuFlyoutItem x:Name="TrayFanBoostItem" FontSize="13" Text="风扇强冷">
                     <MenuFlyoutItem.Icon>
