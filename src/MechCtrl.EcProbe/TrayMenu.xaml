@@ -38,34 +38,34 @@
                         <FontIcon FontSize="14" Glyph="&#xE945;" />
                     </MenuFlyoutItem.Icon>
                 </MenuFlyoutItem>
-                <MenuFlyoutItem x:Name="TrayOfficeItem" FontSize="13" Text="办公">
-                    <MenuFlyoutItem.Icon>
+                <RadioMenuFlyoutItem x:Name="TrayOfficeItem" GroupName="TrayPowerMode" FontSize="13" Text="办公">
+                    <RadioMenuFlyoutItem.Icon>
                         <FontIcon FontSize="14" Glyph="&#xE9D9;" />
-                    </MenuFlyoutItem.Icon>
-                </MenuFlyoutItem>
-                <MenuFlyoutItem x:Name="TrayBalanceItem" FontSize="13" Text="平衡">
-                    <MenuFlyoutItem.Icon>
+                    </RadioMenuFlyoutItem.Icon>
+                </RadioMenuFlyoutItem>
+                <RadioMenuFlyoutItem x:Name="TrayBalanceItem" GroupName="TrayPowerMode" FontSize="13" Text="平衡">
+                    <RadioMenuFlyoutItem.Icon>
                         <FontIcon FontSize="14" Glyph="&#xE9D2;" />
-                    </MenuFlyoutItem.Icon>
-                </MenuFlyoutItem>
-                <MenuFlyoutItem x:Name="TrayTurboItem" FontSize="13" Text="狂暴">
-                    <MenuFlyoutItem.Icon>
+                    </RadioMenuFlyoutItem.Icon>
+                </RadioMenuFlyoutItem>
+                <RadioMenuFlyoutItem x:Name="TrayTurboItem" GroupName="TrayPowerMode" FontSize="13" Text="狂暴">
+                    <RadioMenuFlyoutItem.Icon>
                         <FontIcon FontSize="14" Glyph="&#xE945;" />
-                    </MenuFlyoutItem.Icon>
-                </MenuFlyoutItem>
-                <MenuFlyoutItem x:Name="TrayCustomItem" FontSize="13" Text="自定义">
-                    <MenuFlyoutItem.Icon>
+                    </RadioMenuFlyoutItem.Icon>
+                </RadioMenuFlyoutItem>
+                <RadioMenuFlyoutItem x:Name="TrayCustomItem" GroupName="TrayPowerMode" FontSize="13" Text="自定义">
+                    <RadioMenuFlyoutItem.Icon>
                         <FontIcon FontSize="14" Glyph="&#xE713;" />
-                    </MenuFlyoutItem.Icon>
-                </MenuFlyoutItem>
+                    </RadioMenuFlyoutItem.Icon>
+                </RadioMenuFlyoutItem>
 
                 <MenuFlyoutSeparator />
 
-                <MenuFlyoutItem x:Name="TrayFanBoostItem" FontSize="13" Text="风扇强冷">
-                    <MenuFlyoutItem.Icon>
+                <ToggleMenuFlyoutItem x:Name="TrayFanBoostItem" FontSize="13" Text="风扇强冷">
+                    <ToggleMenuFlyoutItem.Icon>
                         <FontIcon FontSize="14" Glyph="&#xE9CA;" />
-                    </MenuFlyoutItem.Icon>
-                </MenuFlyoutItem>
+                    </ToggleMenuFlyoutItem.Icon>
+                </ToggleMenuFlyoutItem>
 
                 <MenuFlyoutSeparator />
 

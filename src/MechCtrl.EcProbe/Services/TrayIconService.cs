@@ -18,11 +18,11 @@ internal sealed class TrayIconService : IDisposable
     private MenuFlyoutItem? _panelItem;
     private MenuFlyoutItem? _settingsItem;
     private MenuFlyoutItem? _exitItem;
-    private MenuFlyoutItem? _officeItem;
-    private MenuFlyoutItem? _balanceItem;
-    private MenuFlyoutItem? _turboItem;
-    private MenuFlyoutItem? _customItem;
-    private MenuFlyoutItem? _fanBoostItem;
+    private RadioMenuFlyoutItem? _officeItem;
+    private RadioMenuFlyoutItem? _balanceItem;
+    private RadioMenuFlyoutItem? _turboItem;
+    private RadioMenuFlyoutItem? _customItem;
+    private ToggleMenuFlyoutItem? _fanBoostItem;
 
     private RoutedEventHandler? _openHandler;
     private RoutedEventHandler? _panelHandler;
@@ -95,11 +95,11 @@ internal sealed class TrayIconService : IDisposable
             _panelItem = Find<MenuFlyoutItem>(menu, "TrayPanelItem");
             _settingsItem = Find<MenuFlyoutItem>(menu, "TraySettingsItem");
             _exitItem = Find<MenuFlyoutItem>(menu, "TrayExitItem");
-            _officeItem = Find<MenuFlyoutItem>(menu, "TrayOfficeItem");
-            _balanceItem = Find<MenuFlyoutItem>(menu, "TrayBalanceItem");
-            _turboItem = Find<MenuFlyoutItem>(menu, "TrayTurboItem");
-            _customItem = Find<MenuFlyoutItem>(menu, "TrayCustomItem");
-            _fanBoostItem = Find<MenuFlyoutItem>(menu, "TrayFanBoostItem");
+            _officeItem = Find<RadioMenuFlyoutItem>(menu, "TrayOfficeItem");
+            _balanceItem = Find<RadioMenuFlyoutItem>(menu, "TrayBalanceItem");
+            _turboItem = Find<RadioMenuFlyoutItem>(menu, "TrayTurboItem");
+            _customItem = Find<RadioMenuFlyoutItem>(menu, "TrayCustomItem");
+            _fanBoostItem = Find<ToggleMenuFlyoutItem>(menu, "TrayFanBoostItem");
 
             if (_openItem is not null)
             {
@@ -335,27 +335,27 @@ internal sealed class TrayIconService : IDisposable
 
             if (_officeItem is not null)
             {
-                _officeItem.Text = mode == PowerMode.Office ? "办公 ●" : "办公";
+                _officeItem.IsChecked = mode == PowerMode.Office;
             }
 
             if (_balanceItem is not null)
             {
-                _balanceItem.Text = mode == PowerMode.Balance ? "平衡 ●" : "平衡";
+                _balanceItem.IsChecked = mode == PowerMode.Balance;
             }
 
             if (_turboItem is not null)
             {
-                _turboItem.Text = mode == PowerMode.Turbo ? "狂暴 ●" : "狂暴";
+                _turboItem.IsChecked = mode == PowerMode.Turbo;
             }
 
             if (_customItem is not null)
             {
-                _customItem.Text = mode == PowerMode.Custom ? "自定义 ●" : "自定义";
+                _customItem.IsChecked = mode == PowerMode.Custom;
             }
 
             if (_fanBoostItem is not null)
             {
-                _fanBoostItem.Text = fanBoost ? "风扇强冷 ●" : "风扇强冷";
+                _fanBoostItem.IsChecked = fanBoost;
             }
 
             var tooltip = snapshot is null
