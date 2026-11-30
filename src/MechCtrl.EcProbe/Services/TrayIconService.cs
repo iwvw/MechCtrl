@@ -13,15 +13,14 @@ internal sealed class TrayIconService : IDisposable
     private TaskbarIcon? _icon;
     private ElementTheme _theme = ElementTheme.Default;
 
-    private MenuFlyoutItem? _statusItem;
     private MenuFlyoutItem? _openItem;
     private MenuFlyoutItem? _panelItem;
     private MenuFlyoutItem? _settingsItem;
     private MenuFlyoutItem? _exitItem;
-    private RadioMenuFlyoutItem? _officeItem;
-    private RadioMenuFlyoutItem? _balanceItem;
-    private RadioMenuFlyoutItem? _turboItem;
-    private RadioMenuFlyoutItem? _customItem;
+    private ToggleMenuFlyoutItem? _officeItem;
+    private ToggleMenuFlyoutItem? _balanceItem;
+    private ToggleMenuFlyoutItem? _turboItem;
+    private ToggleMenuFlyoutItem? _customItem;
     private ToggleMenuFlyoutItem? _fanBoostItem;
 
     private RoutedEventHandler? _openHandler;
@@ -90,15 +89,14 @@ internal sealed class TrayIconService : IDisposable
 
         if (icon.ContextFlyout is MenuFlyout menu)
         {
-            _statusItem = Find<MenuFlyoutItem>(menu, "TrayStatusItem");
             _openItem = Find<MenuFlyoutItem>(menu, "TrayOpenItem");
             _panelItem = Find<MenuFlyoutItem>(menu, "TrayPanelItem");
             _settingsItem = Find<MenuFlyoutItem>(menu, "TraySettingsItem");
             _exitItem = Find<MenuFlyoutItem>(menu, "TrayExitItem");
-            _officeItem = Find<RadioMenuFlyoutItem>(menu, "TrayOfficeItem");
-            _balanceItem = Find<RadioMenuFlyoutItem>(menu, "TrayBalanceItem");
-            _turboItem = Find<RadioMenuFlyoutItem>(menu, "TrayTurboItem");
-            _customItem = Find<RadioMenuFlyoutItem>(menu, "TrayCustomItem");
+            _officeItem = Find<ToggleMenuFlyoutItem>(menu, "TrayOfficeItem");
+            _balanceItem = Find<ToggleMenuFlyoutItem>(menu, "TrayBalanceItem");
+            _turboItem = Find<ToggleMenuFlyoutItem>(menu, "TrayTurboItem");
+            _customItem = Find<ToggleMenuFlyoutItem>(menu, "TrayCustomItem");
             _fanBoostItem = Find<ToggleMenuFlyoutItem>(menu, "TrayFanBoostItem");
 
             if (_openItem is not null)
@@ -322,16 +320,6 @@ internal sealed class TrayIconService : IDisposable
             _lastState = (mode, fanBoost, snapshot);
 
             var name = ModeVisual.Name(mode);
-
-            if (_statusItem is not null)
-            {
-                _statusItem.Text = $"状态：{name}";
-
-                if (_statusItem.Icon is FontIcon icon)
-                {
-                    icon.Glyph = ModeVisual.Glyph(mode);
-                }
-            }
 
             if (_officeItem is not null)
             {

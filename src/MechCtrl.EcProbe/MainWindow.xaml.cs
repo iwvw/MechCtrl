@@ -681,7 +681,11 @@ public sealed partial class MainWindow : Window
             catch (Exception ex)
             {
                 Log.Error(ex, $"apply mode {mode} failed");
-                Dispatch(() => App.EnsureOsd().PresentText("\uE783", "模式切换失败"));
+                Dispatch(() =>
+                {
+                    _tray.UpdateState(_lastMode, _lastFanBoost, session.Monitor.Current);
+                    App.EnsureOsd().PresentText("\uE783", "模式切换失败");
+                });
             }
         });
     }
@@ -694,18 +698,24 @@ public sealed partial class MainWindow : Window
             session = HardwareSession.Current;
             if (!session.IsAvailable)
             {
+                Dispatch(() => _tray.UpdateState(_lastMode, _lastFanBoost, null));
                 return;
             }
 
             if (session.Flags is { } flags && !flags.FanBoost)
             {
-                Dispatch(() => App.EnsureOsd().PresentText("\uE783", "此机型不支持风扇强冷"));
+                Dispatch(() =>
+                {
+                    _tray.UpdateState(_lastMode, _lastFanBoost, session.Monitor.Current);
+                    App.EnsureOsd().PresentText("\uE783", "此机型不支持风扇强冷");
+                });
                 return;
             }
         }
         catch (Exception ex)
         {
             Log.Warn($"fan boost availability check failed: {ex.Message}");
+            Dispatch(() => _tray.UpdateState(_lastMode, _lastFanBoost, null));
             return;
         }
 
@@ -727,7 +737,11 @@ public sealed partial class MainWindow : Window
             catch (Exception ex)
             {
                 Log.Error(ex, "toggle fan boost failed");
-                Dispatch(() => App.EnsureOsd().PresentText("\uE783", "风扇强冷切换失败"));
+                Dispatch(() =>
+                {
+                    _tray.UpdateState(_lastMode, _lastFanBoost, null);
+                    App.EnsureOsd().PresentText("\uE783", "风扇强冷切换失败");
+                });
             }
         });
     }
