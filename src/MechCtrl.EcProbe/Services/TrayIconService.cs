@@ -85,7 +85,7 @@ internal sealed class TrayIconService : IDisposable
         icon.LeftClickCommand = new SimpleCommand(() => LeftClicked?.Invoke());
         icon.NoLeftClickDelay = true;
 
-        icon.DoubleClickCommand = new SimpleCommand(() => OpenRequested?.Invoke());
+        icon.DoubleClickCommand = new SimpleCommand(() => LeftClicked?.Invoke());
 
         if (icon.ContextFlyout is MenuFlyout menu)
         {
