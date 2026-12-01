@@ -948,6 +948,11 @@ public sealed partial class MainWindow : Window
         _tray.Show(App.Settings.ShowTrayIcon);
     }
 
+    public void OnDisplaySettingsChanged()
+    {
+        Dispatch(() => _flyout?.RefreshForDisplayChange());
+    }
+
     private IntPtr _powerNotifyHandle;
     private SUBCLASSPROC? _powerSubclassProc;
 

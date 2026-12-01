@@ -75,6 +75,66 @@ public sealed partial class FlyoutWindow : Window
         Panel.DragGestureStarted += OnDragStarted;
         Panel.DragGestureMoved += OnDragMoved;
         Panel.DragGestureEnded += OnDragEnded;
+        Panel.Loaded += OnPanelLoadedForDisplay;
+    }
+
+    private bool _displayHooked;
+    private uint _lastDpi;
+
+    private void OnPanelLoadedForDisplay(object sender, RoutedEventArgs e)
+    {
+        if (_displayHooked || Panel.XamlRoot is null)
+        {
+            return;
+        }
+
+        _displayHooked = true;
+        _lastDpi = WindowChrome.GetDpiForWindowSafe(_hwnd);
+        Panel.XamlRoot.Changed += OnXamlRootChanged;
+    }
+
+    private void OnXamlRootChanged(XamlRoot sender, XamlRootChangedEventArgs args)
+    {
+        if (_closing)
+        {
+            return;
+        }
+
+        var dpi = WindowChrome.GetDpiForWindowSafe(_hwnd);
+        if (dpi == _lastDpi)
+        {
+            return;
+        }
+
+        _lastDpi = dpi;
+        RefreshForDisplayChange();
+    }
+
+    public void RefreshForDisplayChange()
+    {
+        if (_closing)
+        {
+            return;
+        }
+
+        Panel.UpdateLayout();
+
+        var measured = Panel.MeasureContent();
+        if (measured > 0)
+        {
+            _contentHeightDip = measured;
+            _heightDip = (int)Math.Ceiling(Math.Max(measured, MinHeightDip));
+        }
+
+        _targetRect = ComputeTargetRect();
+
+        _slider.Cancel();
+        _appWindow.MoveAndResize(_targetRect);
+
+        if (_windowShown)
+        {
+            WindowChrome.PlaceBelowTaskbar(_hwnd);
+        }
     }
 
     private bool _dragging;
@@ -585,6 +645,14 @@ public sealed partial class FlyoutWindow : Window
 
         StopAutoHideTimer();
         _autoHideTimer = null;
+
+        if (_displayHooked && Panel.XamlRoot is not null)
+        {
+            Panel.XamlRoot.Changed -= OnXamlRootChanged;
+        }
+
+        Panel.Loaded -= OnPanelLoadedForDisplay;
+        _displayHooked = false;
 
         _slider.Dispose();
         Panel.Detach();

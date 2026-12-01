@@ -234,6 +234,19 @@ internal static class WindowChrome
 
     public static IntPtr GetForegroundWindow() => NativeGetForegroundWindow();
 
+    public static uint GetDpiForWindowSafe(IntPtr hwnd)
+    {
+        try
+        {
+            var dpi = GetDpiForWindow(hwnd);
+            return dpi == 0 ? 96u : dpi;
+        }
+        catch
+        {
+            return 96;
+        }
+    }
+
     public static bool GetCursorPos(out Point point) => NativeGetCursorPos(out point);
     [StructLayout(LayoutKind.Sequential)]
     public struct Point
@@ -270,6 +283,9 @@ internal static class WindowChrome
 
     [DllImport("user32.dll")]
     private static extern int SetWindowLong(IntPtr hwnd, int index, int value);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr hwnd);
 
     [DllImport("user32.dll")]
     private static extern bool SetWindowPos(

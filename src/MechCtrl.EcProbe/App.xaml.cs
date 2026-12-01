@@ -46,6 +46,7 @@ public partial class App : Application
         try
         {
             Microsoft.Win32.SystemEvents.PowerModeChanged += OnPowerModeChanged;
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         }
         catch (Exception ex)
         {
@@ -130,5 +131,11 @@ public partial class App : Application
         {
             Main?.OnSystemPowerResume();
         }
+    }
+
+    private static void OnDisplaySettingsChanged(object? sender, EventArgs e)
+    {
+        Log.Info("display settings changed");
+        Main?.OnDisplaySettingsChanged();
     }
 }
