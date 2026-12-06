@@ -651,6 +651,8 @@ public sealed partial class FlyoutWindow : Window
 
     public void RefreshState() => Panel.RefreshState();
 
+    public void ReloadPresets() => Panel.ReloadPresets();
+
     public void RefreshControls()
     {
         Panel.ApplySettings();

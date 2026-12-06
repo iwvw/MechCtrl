@@ -556,6 +556,43 @@ public sealed partial class MainWindow : Window
         _flyout.Toggle();
     }
 
+    public void ShowMiniPanel()
+    {
+        _flyout ??= CreateFlyout();
+        _flyout.Show();
+    }
+
+    public void HideMiniPanel() => _flyout?.Hide();
+
+    public void OnApiFanBoostChanged(bool enabled)
+    {
+        _lastFanBoost = enabled;
+        _tray.UpdateState(_lastMode, enabled, HardwareSession.Current.Monitor.Current);
+        _flyout?.RefreshState();
+        App.EnsureOsd().PresentFanBoost(enabled);
+    }
+
+    public void OnApiPresetsChanged()
+    {
+        _flyout?.ReloadPresets();
+        _flyout?.RefreshState();
+    }
+
+    public void ApplyExternalSettings()
+    {
+        TrySetBackdrop(App.Settings.Backdrop);
+        ApplyTheme();
+        _tray.Show(App.Settings.ShowTrayIcon);
+        _flyout?.ApplyBackdrop(App.Settings.Backdrop);
+        _flyout?.ApplyAutoHideSetting();
+        _flyout?.RefreshControls();
+    }
+
+    public void RestoreHardware()
+    {
+        _ = Task.Run(() => RestoreHardwareStateAsync(HardwareSession.Current, isStartup: false));
+    }
+
     public void OpenSettings()
     {
         ShowAndActivate();
@@ -947,6 +984,7 @@ public sealed partial class MainWindow : Window
 
         UnregisterGlobalHotkeys();
         UnregisterPowerNotifications();
+        App.StopApi();
 
         try
         {

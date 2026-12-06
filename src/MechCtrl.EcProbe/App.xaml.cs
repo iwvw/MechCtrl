@@ -1,6 +1,8 @@
 using MechCtrl.EcProbe.Services;
+using MechCtrl.EcProbe.Services.Api;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using System.Security.Cryptography;
 
 namespace MechCtrl.EcProbe;
 
@@ -13,6 +15,8 @@ public partial class App : Application
     public static IStartupService Startup { get; } = new StartupService();
 
     public static MainWindow? Main { get; private set; }
+
+    internal static LocalApiServer? Api { get; private set; }
 
     private static Osd.OsdWindow? _osd;
 
@@ -87,6 +91,8 @@ public partial class App : Application
             };
 
             HardwareSession.Current.Start();
+
+            StartApiServer();
         }
         catch (Exception ex)
         {
@@ -100,6 +106,52 @@ public partial class App : Application
     public static DispatcherQueue? Ui => Current.UiQueue;
 
     public static void SaveSettings() => SettingsStore.Save(Settings);
+
+    private static void StartApiServer()
+    {
+        try
+        {
+            if (!Settings.ApiEnabled)
+            {
+                Log.Info("api disabled by settings");
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(Settings.ApiToken))
+            {
+                Settings.ApiToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+                SaveSettings();
+            }
+
+            var port = Settings.ApiPort is > 0 and < 65536 ? Settings.ApiPort : 8637;
+            var server = new LocalApiServer(port, Settings.ApiToken);
+            server.Start();
+
+            if (server.IsRunning)
+            {
+                Api = server;
+                Log.Info($"api listening http://127.0.0.1:{port}/  token={Settings.ApiToken}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"api start failed: {ex.Message}");
+        }
+    }
+
+    public static void StopApi()
+    {
+        try
+        {
+            Api?.Dispose();
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"api stop failed: {ex.Message}");
+        }
+
+        Api = null;
+    }
 
     private static void RepairStartupTask()
     {

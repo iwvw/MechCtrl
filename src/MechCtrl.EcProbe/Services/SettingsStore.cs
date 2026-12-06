@@ -50,6 +50,12 @@ public sealed class UiSettings
     public byte BacklightGreen { get; set; } = 255;
 
     public byte BacklightBlue { get; set; } = 255;
+
+    public bool ApiEnabled { get; set; } = true;
+
+    public int ApiPort { get; set; } = 8637;
+
+    public string ApiToken { get; set; } = string.Empty;
 }
 
 internal static class SettingsStore
@@ -143,6 +149,9 @@ internal static class SettingsStore
                 BacklightRed = ReadByte(root, nameof(UiSettings.BacklightRed), 255),
                 BacklightGreen = ReadByte(root, nameof(UiSettings.BacklightGreen), 255),
                 BacklightBlue = ReadByte(root, nameof(UiSettings.BacklightBlue), 255),
+                ApiEnabled = ReadBool(root, nameof(UiSettings.ApiEnabled), true),
+                ApiPort = ReadInt(root, nameof(UiSettings.ApiPort), 8637),
+                ApiToken = ReadString(root, nameof(UiSettings.ApiToken), string.Empty),
             };
 
             return s;

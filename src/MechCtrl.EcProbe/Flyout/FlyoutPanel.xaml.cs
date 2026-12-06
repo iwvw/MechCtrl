@@ -308,6 +308,12 @@ public sealed partial class FlyoutPanel : UserControl
     {
     }
 
+    public void ReloadPresets()
+    {
+        _presetsLoaded = false;
+        EnsurePresetsLoaded();
+    }
+
     private void OnSnapshot(LiveSnapshot snapshot) => Render(snapshot);
 
     private void OnModeChanged(PowerMode mode)
