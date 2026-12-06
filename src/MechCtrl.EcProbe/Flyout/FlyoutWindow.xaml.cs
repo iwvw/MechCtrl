@@ -377,6 +377,8 @@ public sealed partial class FlyoutWindow : Window
 
         if (_wantVisible)
         {
+            _idleTrimTimer?.Stop();
+
             if (_windowShown)
             {
                 AnimateToShown();
@@ -523,11 +525,38 @@ public sealed partial class FlyoutWindow : Window
         _appWindow.MoveAndResize(_targetRect);
 
         WorkingSetTrimmer.EndActivity("Flyout");
-        _ = DispatcherQueue.TryEnqueue(async () =>
+        ScheduleIdleTrim();
+    }
+
+    private DispatcherQueueTimer? _idleTrimTimer;
+    private const int IdleTrimDelayMs = 60_000;
+
+    private void ScheduleIdleTrim()
+    {
+        _idleTrimTimer ??= CreateIdleTrimTimer();
+        _idleTrimTimer.Stop();
+        _idleTrimTimer.Interval = TimeSpan.FromMilliseconds(IdleTrimDelayMs);
+        _idleTrimTimer.Start();
+    }
+
+    private DispatcherQueueTimer CreateIdleTrimTimer()
+    {
+        var timer = DispatcherQueue.CreateTimer();
+        timer.IsRepeating = false;
+
+        timer.Tick += (_, _) =>
         {
-            await Task.Delay(2500);
-            WorkingSetTrimmer.CompactAndTrim("迷你面板收起");
-        });
+            timer.Stop();
+
+            if (_closing || _windowShown || _wantVisible || WorkingSetTrimmer.IsUiActive)
+            {
+                return;
+            }
+
+            WorkingSetTrimmer.TryTrimIfAbove(320, "迷你面板空闲");
+        };
+
+        return timer;
     }
 
     private void ApplyContentSize(double contentHeightDip)
@@ -563,6 +592,8 @@ public sealed partial class FlyoutWindow : Window
 
         try
         {
+            _idleTrimTimer?.Stop();
+
             var offscreen = _targetRect;
             offscreen.X = -32000;
             offscreen.Y = -32000;
@@ -570,7 +601,7 @@ public sealed partial class FlyoutWindow : Window
             var foreground = WindowChrome.GetForegroundWindow();
 
             _appWindow.MoveAndResize(offscreen);
-            _appWindow.Show();
+            _appWindow.Show(false);
 
             if (foreground != IntPtr.Zero && WindowChrome.GetForegroundWindow() == _hwnd)
             {
@@ -600,7 +631,8 @@ public sealed partial class FlyoutWindow : Window
                 _appWindow.MoveAndResize(_targetRect);
                 Panel.SetActive(false);
                 WorkingSetTrimmer.EndActivity("Flyout");
-            });        }
+            });
+        }
         catch (Exception ex)
         {
             Log.Warn($"flyout warm up failed: {ex.Message}");
@@ -645,6 +677,9 @@ public sealed partial class FlyoutWindow : Window
 
         StopAutoHideTimer();
         _autoHideTimer = null;
+
+        _idleTrimTimer?.Stop();
+        _idleTrimTimer = null;
 
         if (_displayHooked && Panel.XamlRoot is not null)
         {

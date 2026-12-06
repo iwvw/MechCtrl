@@ -25,6 +25,7 @@ public sealed partial class MainWindow : Window
     private uint _lastDpi;
 
     private FlyoutWindow? _flyout;
+    private int _flyoutWarmupState;
     private bool _forceExit;
     private bool _initialPageLoaded;
     private bool _windowIconApplied;
@@ -96,6 +97,7 @@ public sealed partial class MainWindow : Window
         {
             _appWindow.Hide();
             ScheduleDelayedTrim("后台启动就绪", 2000);
+            ScheduleFlyoutWarmUp(3000);
         }
         else
         {
@@ -258,11 +260,7 @@ public sealed partial class MainWindow : Window
             ApplyWindowIcon();
         }
 
-        if (!_warmed)
-        {
-            _warmed = true;
-            _ = DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, WarmUpFlyout);
-        }
+        ScheduleFlyoutWarmUp();
 
         ApplyCaptionButtonTheme(SystemTheme.IsDark);
     }
@@ -355,8 +353,6 @@ public sealed partial class MainWindow : Window
     [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
     private static extern bool SetWindowPos(
         IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
-
-    private bool _warmed;
 
     private void LoadInitialPage()
     {
@@ -573,7 +569,7 @@ public sealed partial class MainWindow : Window
 
     public void WarmUpFlyout()
     {
-        if (!HardwareSession.Current.IsAvailable)
+        if (_forceExit)
         {
             return;
         }
@@ -587,6 +583,51 @@ public sealed partial class MainWindow : Window
         {
             Log.Warn($"flyout warmup failed: {ex.Message}");
         }
+    }
+
+    private void ScheduleFlyoutWarmUp(int delayMs = 0)
+    {
+        if (Interlocked.CompareExchange(ref _flyoutWarmupState, 1, 0) != 0)
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                if (delayMs > 0)
+                {
+                    await Task.Delay(delayMs);
+                }
+
+                for (var attempt = 0; attempt < 40; attempt++)
+                {
+                    if (HardwareSession.Current.IsAvailable)
+                    {
+                        break;
+                    }
+
+                    await Task.Delay(250);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"flyout warmup wait failed: {ex.Message}");
+            }
+
+            _ = DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+            {
+                try
+                {
+                    WarmUpFlyout();
+                }
+                finally
+                {
+                    Interlocked.Exchange(ref _flyoutWarmupState, 2);
+                }
+            });
+        });
     }
 
     public void RefreshFlyoutContent() => _flyout?.RefreshControls();

@@ -87,6 +87,24 @@ internal static class WorkingSetTrimmer
 
     public static void CompactAndTrim(string reason) => _ = Task.Run(() => CompactAndTrimCore(reason));
 
+    public static bool TryTrimIfAbove(double thresholdMb, string reason)
+    {
+        lock (Gate)
+        {
+            if (ActiveSources.Count > 0)
+            {
+                return false;
+            }
+        }
+
+        if (WorkingSetMb() < thresholdMb)
+        {
+            return false;
+        }
+
+        return TryTrim(reason);
+    }
+
     private static void CompactAndTrimCore(string reason)
     {
         try
