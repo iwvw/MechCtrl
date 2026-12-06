@@ -5,7 +5,7 @@
 #define AppExeName "MechCtrl.EcProbe.exe"
 
 #ifndef AppVersion
-  #define AppVersion "0.2.7"
+  #define AppVersion "0.2.8"
 #endif
 #ifndef SourceDir
   #define SourceDir "."

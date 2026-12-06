@@ -124,6 +124,42 @@
                     </tk:SettingsExpander.Items>
                 </tk:SettingsExpander>
 
+                <tk:SettingsExpander Header="本地 API"
+                                     Description="HTTP + WebSocket 接口，仅监听 127.0.0.1">
+                    <tk:SettingsExpander.HeaderIcon>
+                        <FontIcon Glyph="&#xE774;" />
+                    </tk:SettingsExpander.HeaderIcon>
+                    <tk:SettingsExpander.Items>
+                        <tk:SettingsCard Header="启用">
+                            <ToggleSwitch x:Name="ApiSwitch" OnContent="开启" OffContent="关闭"
+                                          Toggled="OnApiToggled" MinWidth="0" />
+                        </tk:SettingsCard>
+                        <tk:SettingsCard Header="端口" Description="修改后自动重启服务">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <NumberBox x:Name="ApiPortBox" Width="140" Minimum="1" Maximum="65535"
+                                           SpinButtonPlacementMode="Compact" />
+                                <Button Content="应用" Click="OnApiPortApply" />
+                            </StackPanel>
+                        </tk:SettingsCard>
+                        <tk:SettingsCard Header="访问令牌"
+                                         Description="请求头 Authorization: Bearer，或查询参数 ?token=">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBox x:Name="ApiTokenBox" IsReadOnly="True" Width="240"
+                                         FontFamily="Consolas" />
+                                <Button Content="复制" Click="OnApiCopyToken" />
+                                <Button Content="重新生成" Click="OnApiRegenerateToken" />
+                            </StackPanel>
+                        </tk:SettingsCard>
+                        <tk:SettingsCard Header="网页控制台">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <Button Content="打开浏览器" Click="OnApiOpenDashboard" />
+                                <TextBlock x:Name="ApiStatusText" VerticalAlignment="Center"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="--" />
+                            </StackPanel>
+                        </tk:SettingsCard>
+                    </tk:SettingsExpander.Items>
+                </tk:SettingsExpander>
+
                 <tk:SettingsCard Header="关于">
                     <tk:SettingsCard.HeaderIcon>
                         <FontIcon Glyph="&#xE946;" />

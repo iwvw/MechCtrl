@@ -3,9 +3,9 @@
 MechCtrl 内置一个**仅绑定回环地址（127.0.0.1）**的本地 HTTP + WebSocket 服务，
 用于完整读取遥测数据并控制全部硬件功能，同时自带一个网页控制台。
 
-- 默认启用，默认端口 `8637`（在 `%LOCALAPPDATA%\MechCtrl\ui.json` 的 `ApiEnabled` / `ApiPort` 配置）。
-- 启动时令牌写入 `ui.json` 的 `ApiToken`，并打印到 `%LOCALAPPDATA%\MechCtrl\app.log`
-  （形如 `api listening http://127.0.0.1:8637/  token=...`）。
+- 默认启用，默认端口 `8637`（在 `%LOCALAPPDATA%\MechCtrl\ui.json` 的 `ApiEnabled` / `ApiPort` 配置，
+  也可在程序内 **设置 → 本地 API** 中直接开关、改端口）。
+- 令牌保存在 `ui.json` 的 `ApiToken`，可在 **设置 → 本地 API** 查看、复制或重新生成（不再写入日志）。
 - 未监听任何外部网卡；令牌可放在 `Authorization: Bearer <token>`、`X-Api-Token` 头，或 `?token=` 查询参数。
 - 响应统一 UTF-8 JSON；开放 CORS，`OPTIONS` 预检返回 200。
 
@@ -77,4 +77,4 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
 
 - 硬件操作串行执行，避免 EC 争用；WebSocket 有客户端连接时会临时保持遥测高频采样，
   断开后恢复正常后台采样。
-- 关闭 API：将 `ApiEnabled` 设为 `false`（端口/开关改动需重启程序）。
+- 开关与端口可在 **设置 → 本地 API** 中实时生效（设置页会自动重启服务）；通过 API 的 `/settings` 修改开关/端口只保存并返回 `restartRequired`，需重启程序生效。

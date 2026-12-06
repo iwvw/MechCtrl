@@ -1,6 +1,8 @@
 using MechCtrl.EcProbe.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using System.Diagnostics;
+using Windows.ApplicationModel.DataTransfer;
 
 namespace MechCtrl.EcProbe.Pages;
 
@@ -38,6 +40,10 @@ public sealed partial class SettingsPage : Page
         MiniTelemetrySwitch.IsOn = settings.MiniShowTelemetry;
         OsdSwitch.IsOn = settings.ShowOsd;
         StartMinSwitch.IsOn = settings.StartMinimized;
+        ApiSwitch.IsOn = settings.ApiEnabled;
+        ApiPortBox.Value = settings.ApiPort;
+        ApiTokenBox.Text = settings.ApiToken;
+        UpdateApiStatus();
 
         UpdateAutoHideLabel();
 
@@ -222,5 +228,76 @@ public sealed partial class SettingsPage : Page
         App.Settings.MiniShowTelemetry = MiniTelemetrySwitch.IsOn;
         App.SaveSettings();
         App.Main?.RefreshFlyoutContent();
+    }
+
+    private void UpdateApiStatus()
+    {
+        var port = App.Settings.ApiPort is > 0 and < 65536 ? App.Settings.ApiPort : 8637;
+
+        ApiStatusText.Text = App.Api?.IsRunning == true
+            ? $"运行中 · http://127.0.0.1:{port}/"
+            : App.Settings.ApiEnabled
+                ? "未运行（端口可能被占用）"
+                : "已关闭";
+    }
+
+    private void OnApiToggled(object sender, RoutedEventArgs e)
+    {
+        if (_suppress)
+        {
+            return;
+        }
+
+        App.Settings.ApiEnabled = ApiSwitch.IsOn;
+        App.SaveSettings();
+        App.RestartApi();
+        UpdateApiStatus();
+    }
+
+    private void OnApiPortApply(object sender, RoutedEventArgs e)
+    {
+        var port = (int)ApiPortBox.Value;
+        if (port is < 1 or > 65535)
+        {
+            ApiPortBox.Value = App.Settings.ApiPort;
+            return;
+        }
+
+        App.Settings.ApiPort = port;
+        App.SaveSettings();
+        App.RestartApi();
+        UpdateApiStatus();
+    }
+
+    private void OnApiCopyToken(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var package = new DataPackage();
+            package.SetText(App.Settings.ApiToken);
+            Clipboard.SetContent(package);
+        }
+        catch
+        {
+        }
+    }
+
+    private void OnApiRegenerateToken(object sender, RoutedEventArgs e)
+    {
+        ApiTokenBox.Text = App.RegenerateApiToken();
+        UpdateApiStatus();
+    }
+
+    private void OnApiOpenDashboard(object sender, RoutedEventArgs e)
+    {
+        var port = App.Settings.ApiPort is > 0 and < 65536 ? App.Settings.ApiPort : 8637;
+
+        try
+        {
+            Process.Start(new ProcessStartInfo($"http://127.0.0.1:{port}/") { UseShellExecute = true });
+        }
+        catch
+        {
+        }
     }
 }

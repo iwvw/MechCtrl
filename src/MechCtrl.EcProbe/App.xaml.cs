@@ -130,13 +130,32 @@ public partial class App : Application
             if (server.IsRunning)
             {
                 Api = server;
-                Log.Info($"api listening http://127.0.0.1:{port}/  token={Settings.ApiToken}");
+                Log.Info($"api listening http://127.0.0.1:{port}/ (token 见设置页)");
             }
         }
         catch (Exception ex)
         {
             Log.Warn($"api start failed: {ex.Message}");
         }
+    }
+
+    public static void RestartApi()
+    {
+        StopApi();
+
+        if (Settings.ApiEnabled)
+        {
+            StartApiServer();
+        }
+    }
+
+    public static string RegenerateApiToken()
+    {
+        var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+        Settings.ApiToken = token;
+        SaveSettings();
+        RestartApi();
+        return token;
     }
 
     public static void StopApi()
