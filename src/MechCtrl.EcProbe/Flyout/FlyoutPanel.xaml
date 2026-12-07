@@ -16,7 +16,6 @@
                    BasedOn="{StaticResource DefaultToggleButtonStyle}">
                 <Setter Property="MinWidth" Value="0" />
                 <Setter Property="MinHeight" Value="32" />
-                <Setter Property="Height" Value="32" />
                 <Setter Property="Padding" Value="0" />
                 <Setter Property="HorizontalAlignment" Value="Stretch" />
                 <Setter Property="HorizontalContentAlignment" Value="Center" />
@@ -28,7 +27,6 @@
                    BasedOn="{StaticResource DefaultButtonStyle}">
                 <Setter Property="MinWidth" Value="0" />
                 <Setter Property="MinHeight" Value="32" />
-                <Setter Property="Height" Value="32" />
                 <Setter Property="Padding" Value="0" />
                 <Setter Property="HorizontalAlignment" Value="Stretch" />
                 <Setter Property="HorizontalContentAlignment" Value="Center" />
@@ -69,6 +67,7 @@
     </UserControl.Resources>
 
     <Grid x:Name="RootGrid" MinWidth="320"
+          UseLayoutRounding="True"
           Padding="{StaticResource PanelPadding}"
           RowSpacing="{StaticResource PanelGap}"
           VerticalAlignment="Bottom" Background="Transparent">        <Grid.RowDefinitions>
@@ -147,8 +146,7 @@
                             <Button x:Name="PresetButton"
                                     Grid.Column="1"
                                     MinWidth="0"
-                                    MinHeight="0"
-                                    Height="32"
+                                    MinHeight="32"
                                     Width="24"
                                     Padding="0"
                                     VerticalAlignment="Stretch"

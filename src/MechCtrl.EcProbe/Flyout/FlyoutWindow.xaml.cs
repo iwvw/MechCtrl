@@ -14,6 +14,7 @@ public sealed partial class FlyoutWindow : Window
     private const int MinHeightDip = 140;
     private const int MarginRight = 12;
     private const int MarginBottom = 12;
+    private const int HeightSlackDip = 1;
 
     private const int ShowDurationMs = 260;
     private const int HideDurationMs = 220;
@@ -123,7 +124,7 @@ public sealed partial class FlyoutWindow : Window
         if (measured > 0)
         {
             _contentHeightDip = measured;
-            _heightDip = (int)Math.Ceiling(Math.Max(measured, MinHeightDip));
+            _heightDip = HeightFromContent(measured);
         }
 
         _targetRect = ComputeTargetRect();
@@ -325,6 +326,9 @@ public sealed partial class FlyoutWindow : Window
 
     private void StopAutoHideTimer() => _autoHideTimer?.Stop();
 
+    private static int HeightFromContent(double contentDip) =>
+        (int)Math.Ceiling(Math.Max(contentDip, MinHeightDip)) + HeightSlackDip;
+
     private void OnLayoutHeightChanged(double heightDip)
     {
         if (heightDip <= 0)
@@ -336,7 +340,7 @@ public sealed partial class FlyoutWindow : Window
 
         if (!_windowShown)
         {
-            _heightDip = (int)Math.Ceiling(Math.Max(heightDip, MinHeightDip));
+            _heightDip = HeightFromContent(heightDip);
             return;
         }
 
@@ -429,7 +433,7 @@ public sealed partial class FlyoutWindow : Window
             if (measured > 0)
             {
                 _contentHeightDip = measured;
-                _heightDip = (int)Math.Ceiling(Math.Max(measured, MinHeightDip));
+                _heightDip = HeightFromContent(measured);
                 _targetRect = ComputeTargetRect();
             }
         }
@@ -460,7 +464,7 @@ public sealed partial class FlyoutWindow : Window
             return;
         }
 
-        var height = (int)Math.Ceiling(Math.Max(_contentHeightDip, MinHeightDip));
+        var height = HeightFromContent(_contentHeightDip);
 
         if (Math.Abs(height - _heightDip) >= 2 && !_slider.IsRunning)
         {
@@ -566,7 +570,7 @@ public sealed partial class FlyoutWindow : Window
             return;
         }
 
-        var height = (int)Math.Ceiling(Math.Max(contentHeightDip, MinHeightDip));
+        var height = HeightFromContent(contentHeightDip);
 
         if (height == _heightDip)
         {
@@ -617,7 +621,7 @@ public sealed partial class FlyoutWindow : Window
             if (measured > 0)
             {
                 _contentHeightDip = measured;
-                _heightDip = (int)Math.Ceiling(Math.Max(measured, MinHeightDip));
+                _heightDip = HeightFromContent(measured);
             }
 
             _ = DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
