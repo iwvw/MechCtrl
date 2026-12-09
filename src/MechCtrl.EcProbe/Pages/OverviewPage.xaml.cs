@@ -89,68 +89,68 @@ public sealed partial class OverviewPage : Page
     private void Render(LiveSnapshot s)
     {
         RenderModeChip(_session.QKey.CurrentMode);
-        FanBoostChipText.Text = s.FanBoost ? "风扇强冷 开" : "风扇强冷 关";
+        UiText.Set(FanBoostChipText, s.FanBoost ? "风扇强冷 开" : "风扇强冷 关");
 
-        CpuFanValue.Text = s.CpuFanRpm > 0 ? s.CpuFanRpm.ToString() : "--";
+        UiText.Set(CpuFanValue, s.CpuFanRpm > 0 ? s.CpuFanRpm.ToString() : "--");
         CpuFanBar.Value = s.CpuFanRpm;
         CpuFanBar.Fill = GaugeVisual.Brush(GaugeVisual.ForLoad(s.CpuFanRpm / 6000.0));
 
-        GpuFanValue.Text = s.GpuFanRpm > 0 ? s.GpuFanRpm.ToString() : "--";
+        UiText.Set(GpuFanValue, s.GpuFanRpm > 0 ? s.GpuFanRpm.ToString() : "--");
         GpuFanBar.Value = s.GpuFanRpm;
         GpuFanBar.Fill = GaugeVisual.Brush(GaugeVisual.ForLoad(s.GpuFanRpm / 6000.0));
 
         if (s.CpuCelsius is double cpuTemp)
         {
-            CpuTempValue.Text = cpuTemp.ToString("F1");
+            UiText.Set(CpuTempValue, cpuTemp.ToString("F1"));
             CpuTempBar.Value = cpuTemp;
             CpuTempBar.Fill = GaugeVisual.Brush(GaugeVisual.ForCpuTemperature(cpuTemp));
         }
         else
         {
-            CpuTempValue.Text = "--";
+            UiText.Set(CpuTempValue, "--");
             CpuTempBar.Value = 30;
             CpuTempBar.Fill = GaugeVisual.Brush(GaugeVisual.ForCpuTemperature(30));
         }
 
         if (s.Gpu is { } gpu)
         {
-            GpuTempValue.Text = gpu.TemperatureC.ToString();
+            UiText.Set(GpuTempValue, gpu.TemperatureC.ToString());
             GpuTempBar.Value = gpu.TemperatureC;
             GpuTempBar.Fill = GaugeVisual.Brush(GaugeVisual.ForGpuTemperature(gpu.TemperatureC));
 
-            GpuUsageValue.Text = $"{gpu.UtilizationPercent}%";
+            UiText.Set(GpuUsageValue, $"{gpu.UtilizationPercent}%");
             GpuUsageBar.Value = gpu.UtilizationPercent;
             GpuUsageBar.Fill = GaugeVisual.Brush(GaugeVisual.ForLoad(gpu.UtilizationPercent / 100.0));
 
-            GpuPowerValue.Text = $"{gpu.PowerWatts:F1} / {gpu.PowerMaxWatts:F0} W";
-            GpuVramValue.Text = $"{gpu.MemoryUsedMb} / {gpu.MemoryTotalMb} MB";
-            GpuClockValue.Text = $"{gpu.CoreClockMhz} MHz";
-            GpuNameText.Text = gpu.Name;
+            UiText.Set(GpuPowerValue, $"{gpu.PowerWatts:F1} / {gpu.PowerMaxWatts:F0} W");
+            UiText.Set(GpuVramValue, $"{gpu.MemoryUsedMb} / {gpu.MemoryTotalMb} MB");
+            UiText.Set(GpuClockValue, $"{gpu.CoreClockMhz} MHz");
+            UiText.Set(GpuNameText, gpu.Name);
         }
         else
         {
-            GpuTempValue.Text = "--";
+            UiText.Set(GpuTempValue, "--");
             GpuTempBar.Value = 30;
             GpuTempBar.Fill = GaugeVisual.Brush(GaugeVisual.ForGpuTemperature(30));
-            GpuUsageValue.Text = "--%";
+            UiText.Set(GpuUsageValue, "--%");
             GpuUsageBar.Value = 0;
             GpuUsageBar.Fill = GaugeVisual.Brush(GaugeVisual.ForLoad(0));
-            GpuPowerValue.Text = "--";
-            GpuVramValue.Text = "--";
-            GpuClockValue.Text = "--";
-            GpuNameText.Text = "未检测到独立显卡";
+            UiText.Set(GpuPowerValue, "--");
+            UiText.Set(GpuVramValue, "--");
+            UiText.Set(GpuClockValue, "--");
+            UiText.Set(GpuNameText, "未检测到独立显卡");
         }
 
         var cpuUsage = s.CpuUsageSmoothed ?? 0;
-        CpuUsageValue.Text = $"{cpuUsage:F0}%";
+        UiText.Set(CpuUsageValue, $"{cpuUsage:F0}%");
         CpuUsageBar.Value = cpuUsage;
         CpuUsageBar.Fill = GaugeVisual.Brush(GaugeVisual.ForLoad(cpuUsage / 100.0));
 
-        CpuFreqValue.Text = s.CpuCurrentMhz > 0
+        UiText.Set(CpuFreqValue, s.CpuCurrentMhz > 0
             ? $"{s.CpuCurrentMhz:F0} / {s.CpuMaxMhz:F0} MHz"
-            : "-- MHz";
+            : "-- MHz");
 
-        CpuPowerValue.Text = s.CpuPowerWatts is double w ? $"{w:F1} W" : "-- W";
+        UiText.Set(CpuPowerValue, s.CpuPowerWatts is double w ? $"{w:F1} W" : "-- W");
 
         RefreshSlowValues();
     }

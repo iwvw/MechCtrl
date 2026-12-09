@@ -655,6 +655,10 @@ internal sealed class ApiControl
         if (Bool(body, "miniShowBacklight") is { } m2) s.MiniShowBacklight = m2;
         if (Bool(body, "miniShowFanBoost") is { } m3) s.MiniShowFanBoost = m3;
         if (Bool(body, "miniShowTurbo") is { } m4) s.MiniShowTurbo = m4;
+        if (Int(body, "memorySaverAfterMinutes") is { } memorySaver)
+        {
+            s.MemorySaverAfterMinutes = Math.Clamp(memorySaver, 0, 720);
+        }
 
         if (Bool(body, "apiEnabled") is { } apiEnabled)
         {
@@ -669,7 +673,11 @@ internal sealed class ApiControl
         }
 
         App.SaveSettings();
-        MainWindow.Dispatch(() => App.Main?.ApplyExternalSettings());
+        MainWindow.Dispatch(() =>
+        {
+            App.Main?.ApplyExternalSettings();
+            App.Main?.ApplyMemorySaverSetting();
+        });
 
         return ApiResult.Ok(new { ok = true, restartRequired, settings = BuildSettings() });
     }

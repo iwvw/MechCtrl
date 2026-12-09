@@ -56,6 +56,8 @@ public sealed class UiSettings
     public int ApiPort { get; set; } = 8637;
 
     public string ApiToken { get; set; } = string.Empty;
+
+    public int MemorySaverAfterMinutes { get; set; } = 10;
 }
 
 internal static class SettingsStore
@@ -152,6 +154,7 @@ internal static class SettingsStore
                 ApiEnabled = ReadBool(root, nameof(UiSettings.ApiEnabled), true),
                 ApiPort = ReadInt(root, nameof(UiSettings.ApiPort), 8637),
                 ApiToken = ReadString(root, nameof(UiSettings.ApiToken), string.Empty),
+                MemorySaverAfterMinutes = ReadInt(root, nameof(UiSettings.MemorySaverAfterMinutes), 10),
             };
 
             return s;

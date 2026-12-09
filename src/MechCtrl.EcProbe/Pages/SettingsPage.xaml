@@ -160,6 +160,18 @@
                     </tk:SettingsExpander.Items>
                 </tk:SettingsExpander>
 
+                <tk:SettingsCard Header="内存回收" Description="隐藏到托盘超过此时长后释放页面内存;再次打开会稍慢。0 表示不回收">
+                    <tk:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE74D;" />
+                    </tk:SettingsCard.HeaderIcon>
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <Slider x:Name="MemorySaverSlider" Width="200" Minimum="0" Maximum="60"
+                                StepFrequency="5" ValueChanged="OnMemorySaverChanged" />
+                        <TextBlock x:Name="MemorySaverLabel" Text="--" MinWidth="70"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+                </tk:SettingsCard>
+
                 <tk:SettingsCard Header="关于">
                     <tk:SettingsCard.HeaderIcon>
                         <FontIcon Glyph="&#xE946;" />

@@ -63,8 +63,8 @@ public sealed partial class MainWindow : Window
             if (_presenter?.State == OverlappedPresenterState.Minimized)
             {
                 WorkingSetTrimmer.EndActivity("MainWindow");
-                WorkingSetTrimmer.CompactAndTrim("主窗口最小化");
                 SetMonitorBackground(true);
+                ScheduleIdleTrim();
             }
         };
 
@@ -96,7 +96,7 @@ public sealed partial class MainWindow : Window
         if (startMinimized)
         {
             _appWindow.Hide();
-            ScheduleDelayedTrim("后台启动就绪", 2000);
+            ScheduleIdleTrim();
             ScheduleFlyoutWarmUp(3000);
         }
         else
@@ -244,8 +244,14 @@ public sealed partial class MainWindow : Window
         else
         {
             WorkingSetTrimmer.BeginActivity("MainWindow");
-            RestorePageContent();
+            CancelIdleTrim();
+            EnsurePageContent();
             SetMonitorBackground(false);
+
+            if (SystemBackdrop is null && !BackdropFactory.IsSolid(App.Settings.Backdrop))
+            {
+                TrySetBackdrop(App.Settings.Backdrop);
+            }
         }
 
         if (!_sizeApplied)
@@ -430,8 +436,9 @@ public sealed partial class MainWindow : Window
     public void ShowAndActivate()
     {
         WorkingSetTrimmer.BeginActivity("MainWindow");
+        CancelIdleTrim();
         SetMonitorBackground(false);
-        RestorePageContent();
+        EnsurePageContent();
 
         _appWindow.Show();
         Activate();
@@ -450,30 +457,61 @@ public sealed partial class MainWindow : Window
         WorkingSetTrimmer.EndActivity("MainWindow");
         SetMonitorBackground(true);
         _appWindow.Hide();
-        ReleasePageContent();
 
-        ScheduleDelayedTrim("主窗口隐藏", 1200);
+        ScheduleIdleTrim();
     }
 
-    private void ScheduleDelayedTrim(string reason, int delayMs)
+    private DispatcherQueueTimer? _idleTrimTimer;
+    private const int IdleTrimDelayMs = 90_000;
+    private const double IdleTrimThresholdMb = 300;
+
+    private void ScheduleIdleTrim()
     {
-        _ = DispatcherQueue.TryEnqueue(() => _ = DelayedTrimAsync(reason, delayMs));
+        _idleTrimTimer ??= CreateIdleTrimTimer();
+        _idleTrimTimer.Stop();
+
+        var minutes = App.Settings.MemorySaverAfterMinutes;
+        if (minutes <= 0)
+        {
+            return;
+        }
+
+        _idleTrimTimer.Interval = TimeSpan.FromMinutes(minutes);
+        _idleTrimTimer.Start();
     }
 
-    private static async Task DelayedTrimAsync(string reason, int delayMs)
+    private void CancelIdleTrim() => _idleTrimTimer?.Stop();
+
+    private DispatcherQueueTimer CreateIdleTrimTimer()
     {
-        try
-        {
-            await Task.Delay(delayMs);
-            WorkingSetTrimmer.CompactAndTrim(reason);
-        }
-        catch (Exception ex)
-        {
-            Log.Warn($"delayed trim failed: {ex.Message}");
-        }
-    }
+        var timer = DispatcherQueue.CreateTimer();
+        timer.IsRepeating = false;
 
-    private string? _lastNavTag;
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+
+            if (WorkingSetTrimmer.IsUiActive || _forceExit || App.Api?.HasClients == true)
+            {
+                return;
+            }
+
+            var minutes = App.Settings.MemorySaverAfterMinutes;
+            if (minutes <= 0)
+            {
+                return;
+            }
+
+            Log.Info($"memory saver: releasing idle page content after {minutes} min hidden");
+            NavFrame.Content = null;
+            NavFrame.BackStack.Clear();
+            _initialPageLoaded = false;
+            ReleaseBackdrop();
+            WorkingSetTrimmer.TryTrim("内存回收(长时间隐藏)");
+        };
+
+        return timer;
+    }
 
     private static void SetMonitorBackground(bool background)
     {
@@ -486,30 +524,7 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void ReleasePageContent()
-    {
-        try
-        {
-            if (NavView.SelectedItem is NavigationViewItem nvi && nvi.Tag is string tag)
-            {
-                _lastNavTag = tag;
-            }
-            else if (NavView.SelectedItem == NavView.SettingsItem)
-            {
-                _lastNavTag = "settings";
-            }
-
-            NavFrame.Content = null;
-            NavFrame.BackStack.Clear();
-            _initialPageLoaded = false;
-        }
-        catch (Exception ex)
-        {
-            Log.Warn($"release page content failed: {ex.Message}");
-        }
-    }
-
-    private void RestorePageContent()
+    private void EnsurePageContent()
     {
         if (NavFrame.Content is not null)
         {
@@ -517,21 +532,7 @@ public sealed partial class MainWindow : Window
         }
 
         _initialPageLoaded = false;
-        var tag = _lastNavTag ?? App.Settings.LastPage;
-        if (tag == "settings")
-        {
-            NavView.SelectedItem = NavView.SettingsItem;
-            Navigate(typeof(SettingsPage));
-        }
-        else
-        {
-            NavigateTo(tag);
-            var item = FindMenuItem(tag);
-            if (item is not null)
-            {
-                NavView.SelectedItem = item;
-            }
-        }
+        LoadInitialPage();
     }
 
     private void CreateTray()    {
@@ -670,6 +671,19 @@ public sealed partial class MainWindow : Window
 
     public void ApplyAutoHideSetting() => _flyout?.ApplyAutoHideSetting();
 
+    public void ApplyMemorySaverSetting()
+    {
+        if (_appWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized }
+            || !_appWindow.IsVisible)
+        {
+            ScheduleIdleTrim();
+        }
+        else
+        {
+            CancelIdleTrim();
+        }
+    }
+
     public void ApplyBackdrop(string style)
     {        TrySetBackdrop(style);
         _flyout?.ApplyBackdrop(style);
@@ -728,6 +742,24 @@ public sealed partial class MainWindow : Window
         catch (Exception ex)
         {
             Log.Warn($"backdrop failed: {ex.Message}");
+        }
+    }
+
+    private void ReleaseBackdrop()
+    {
+        if (SystemBackdrop is null)
+        {
+            return;
+        }
+
+        try
+        {
+            SystemBackdrop = null;
+            RootGrid.Background = (Brush)Application.Current.Resources["SolidBackgroundFillColorBaseBrush"];
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"release backdrop failed: {ex.Message}");
         }
     }
 

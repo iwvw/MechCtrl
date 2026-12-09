@@ -91,7 +91,7 @@ public sealed class LiveMonitor : IDisposable
     }
 
     private TimeSpan Effective(TimeSpan normal) =>
-        _backgroundMode ? TimeSpan.FromTicks(normal.Ticks * 4) : normal;
+        _backgroundMode ? TimeSpan.FromTicks(normal.Ticks * 8) : normal;
 
     public bool GpuUsesNvml => _gpuSampler.UsingNvml;
 
@@ -299,16 +299,19 @@ public sealed class LiveMonitor : IDisposable
         {
             var started = Stopwatch.GetTimestamp();
 
-            try
+            if (!_backgroundMode || HasConsumers)
             {
-                var gpu = _gpuSampler.Sample();
-                if (gpu is not null)
+                try
                 {
-                    Merge(s => s with { Gpu = gpu });
+                    var gpu = _gpuSampler.Sample();
+                    if (gpu is not null)
+                    {
+                        Merge(s => s with { Gpu = gpu });
+                    }
                 }
-            }
-            catch
-            {
+                catch
+                {
+                }
             }
 
             SleepUntil(started, Effective(GpuInterval), token);
@@ -322,21 +325,26 @@ public sealed class LiveMonitor : IDisposable
         {
             var started = Stopwatch.GetTimestamp();
 
-            try
+            if (!_backgroundMode || HasConsumers)
             {
-                var watts = _cpuPower.Sample();
-                if (watts is not null)
+                try
                 {
-                    Merge(s => s with { CpuPowerWatts = watts });
+                    var watts = _cpuPower.Sample();
+                    if (watts is not null)
+                    {
+                        Merge(s => s with { CpuPowerWatts = watts });
+                    }
                 }
-            }
-            catch
-            {
+                catch
+                {
+                }
             }
 
             SleepUntil(started, Effective(CpuPowerInterval), token);
         }
     }
+
+    private bool HasConsumers => Updated is not null;
 
     private void Merge(Func<LiveSnapshot, LiveSnapshot> mutate)
     {

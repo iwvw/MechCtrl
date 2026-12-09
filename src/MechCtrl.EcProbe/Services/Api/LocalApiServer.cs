@@ -28,6 +28,17 @@ internal sealed class LocalApiServer : IDisposable
 
     public bool IsRunning { get; private set; }
 
+    public bool HasClients
+    {
+        get
+        {
+            lock (_clientsGate)
+            {
+                return _clients.Count > 0;
+            }
+        }
+    }
+
     public LocalApiServer(int port, string token)
     {
         Port = port;

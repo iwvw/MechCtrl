@@ -36,6 +36,20 @@ public sealed partial class BarMeter : Grid
         DependencyProperty.Register(nameof(TrackFill), typeof(Brush), typeof(BarMeter),
             new PropertyMetadata(null, OnTrackFillChanged));
 
+    public double Value
+    {
+        get => (double)GetValue(ValueProperty);
+        set
+        {
+            if (value.Equals(GetValue(ValueProperty)))
+            {
+                return;
+            }
+
+            SetValue(ValueProperty, value);
+        }
+    }
+
     public BarMeter()
     {
         Height = 3;
@@ -71,12 +85,6 @@ public sealed partial class BarMeter : Grid
         ActualThemeChanged += (_, _) => UpdateTrackBrush();
     }
 
-    public double Value
-    {
-        get => (double)GetValue(ValueProperty);
-        set => SetValue(ValueProperty, value);
-    }
-
     public double Minimum
     {
         get => (double)GetValue(MinimumProperty);
@@ -92,7 +100,15 @@ public sealed partial class BarMeter : Grid
     public Brush? Fill
     {
         get => (Brush?)GetValue(FillProperty);
-        set => SetValue(FillProperty, value);
+        set
+        {
+            if (ReferenceEquals(value, GetValue(FillProperty)))
+            {
+                return;
+            }
+
+            SetValue(FillProperty, value);
+        }
     }
 
     public Brush? TrackFill

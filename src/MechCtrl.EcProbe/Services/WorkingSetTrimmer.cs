@@ -1,28 +1,20 @@
 using System.Runtime;
-using System.Runtime.InteropServices;
 
 namespace MechCtrl.EcProbe.Services;
 
 /// <summary>
-/// 内存与工作集修剪器。
+/// 空闲内存整理器。
 ///
-/// WinUI 3 / DirectX 渲染器在创建视觉树、编译着色器和分配交换链时，
-/// 会在进程中占用大量原生物理内存（WorkingSet）。
-/// 单纯依靠 GC 无法回收这些原生内存。
-/// 通过在界面不可见或空闲时调用 EmptyWorkingSet，可将非活跃页交还给操作系统。
+/// 仅在界面长期不可见且工作集明显偏高时，触发一次非阻塞的托管堆整理，
+/// 把已死的 UI 对象还给 GC。刻意不调用 EmptyWorkingSet：
+/// WinUI 的 TrackMemory 以工作集为触发条件，把工作集压到极低会让它误判
+/// 「内存突增」，从而在 UI 线程上强制阻塞式 GC，反而造成卡顿。
 /// </summary>
 internal static class WorkingSetTrimmer
 {
-    [DllImport("psapi.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool EmptyWorkingSet(IntPtr hProcess);
-
-    [DllImport("kernel32.dll")]
-    private static extern IntPtr GetCurrentProcess();
-
     private static readonly object Gate = new();
     private static readonly HashSet<string> ActiveSources = new(StringComparer.Ordinal);
-    private const int MinTrimIntervalMs = 10000;
+    private const int MinTrimIntervalMs = 60000;
     private static long _lastTrimMs = Environment.TickCount64 - 60000;
 
     public static bool IsUiActive
@@ -62,7 +54,7 @@ internal static class WorkingSetTrimmer
                 return false;
             }
 
-            if (!force && Environment.TickCount64 - _lastTrimMs < MinTrimIntervalMs)
+            if (Environment.TickCount64 - _lastTrimMs < MinTrimIntervalMs)
             {
                 return false;
             }
@@ -70,22 +62,22 @@ internal static class WorkingSetTrimmer
             _lastTrimMs = Environment.TickCount64;
         }
 
+        var beforeMb = WorkingSetMb();
+
         try
         {
-            var beforeMb = WorkingSetMb();
-            var ok = EmptyWorkingSet(GetCurrentProcess());
-            var afterMb = WorkingSetMb();
-            Log.Info($"memory trimmed ({reason}): {beforeMb:F1} MB -> {afterMb:F1} MB (ok={ok})");
-            return ok;
+            GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, blocking: false, compacting: false);
         }
-        catch (Exception ex)
+        catch
         {
-            Log.Warn($"empty working set failed: {ex.Message}");
-            return false;
         }
-    }
 
-    public static void CompactAndTrim(string reason) => _ = Task.Run(() => CompactAndTrimCore(reason));
+        var afterMb = WorkingSetMb();
+        Log.Info($"memory compacted ({reason}): {beforeMb:F1} MB -> {afterMb:F1} MB");
+
+        return true;
+    }
 
     public static bool TryTrimIfAbove(double thresholdMb, string reason)
     {
@@ -103,21 +95,6 @@ internal static class WorkingSetTrimmer
         }
 
         return TryTrim(reason);
-    }
-
-    private static void CompactAndTrimCore(string reason)
-    {
-        try
-        {
-            GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
-            GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, blocking: false, compacting: false);
-            GC.WaitForPendingFinalizers();
-        }
-        catch
-        {
-        }
-
-        TryTrim(reason, force: true);
     }
 
     private static double WorkingSetMb()

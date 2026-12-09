@@ -418,35 +418,35 @@ public sealed partial class FlyoutPanel : UserControl
             return;
         }
 
-        CpuTempText.Text = s.CpuCelsius is double cpuTemp ? $"{cpuTemp:F0}°" : "--°";
+        UiText.Set(CpuTempText, s.CpuCelsius is double cpuTemp ? $"{cpuTemp:F0}°" : "--°");
         CpuTempBar.Value = s.CpuCelsius ?? 30;
         CpuTempBar.Fill = GaugeVisual.Brush(GaugeVisual.ForCpuTemperature(s.CpuCelsius ?? 0));
 
         if (s.Gpu is { } gpu)
         {
-            GpuTempText.Text = $"{gpu.TemperatureC}°";
+            UiText.Set(GpuTempText, $"{gpu.TemperatureC}°");
             GpuTempBar.Value = gpu.TemperatureC;
             GpuTempBar.Fill = GaugeVisual.Brush(GaugeVisual.ForGpuTemperature(gpu.TemperatureC));
         }
         else
         {
-            GpuTempText.Text = "--°";
+            UiText.Set(GpuTempText, "--°");
             GpuTempBar.Value = 30;
         }
 
-        CpuFanText.Text = s.CpuFanRpm > 0 ? $"{s.CpuFanRpm}" : "--";
+        UiText.Set(CpuFanText, s.CpuFanRpm > 0 ? $"{s.CpuFanRpm}" : "--");
         CpuFanBar.Value = s.CpuFanRpm;
         CpuFanBar.Fill = GaugeVisual.Brush(GaugeVisual.ForLoad(s.CpuFanRpm / 6000.0));
 
-        GpuFanText.Text = s.GpuFanRpm > 0 ? $"{s.GpuFanRpm}" : "--";
+        UiText.Set(GpuFanText, s.GpuFanRpm > 0 ? $"{s.GpuFanRpm}" : "--");
         GpuFanBar.Value = s.GpuFanRpm;
         GpuFanBar.Fill = GaugeVisual.Brush(GaugeVisual.ForLoad(s.GpuFanRpm / 6000.0));
 
-        CpuPowerText.Text = s.CpuPowerWatts is double w ? $"{w:F0} W" : "-- W";
+        UiText.Set(CpuPowerText, s.CpuPowerWatts is double w ? $"{w:F0} W" : "-- W");
         CpuPowerBar.Value = s.CpuPowerWatts ?? 0;
         CpuPowerBar.Fill = GaugeVisual.Brush(GaugeVisual.ForLoad((s.CpuPowerWatts ?? 0) / 120.0));
 
-        GpuPowerText.Text = s.Gpu is { } g ? $"{g.PowerWatts:F0} W" : "-- W";
+        UiText.Set(GpuPowerText, s.Gpu is { } g ? $"{g.PowerWatts:F0} W" : "-- W");
         GpuPowerBar.Value = s.Gpu?.PowerWatts ?? 0;
         GpuPowerBar.Fill = GaugeVisual.Brush(GaugeVisual.ForLoad((s.Gpu?.PowerWatts ?? 0) / 140.0));
         _suppress = true;

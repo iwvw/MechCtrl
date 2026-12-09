@@ -43,6 +43,8 @@ public sealed partial class SettingsPage : Page
         ApiSwitch.IsOn = settings.ApiEnabled;
         ApiPortBox.Value = settings.ApiPort;
         ApiTokenBox.Text = settings.ApiToken;
+        MemorySaverSlider.Value = settings.MemorySaverAfterMinutes;
+        UpdateMemorySaverLabel();
         UpdateApiStatus();
 
         UpdateAutoHideLabel();
@@ -230,8 +232,32 @@ public sealed partial class SettingsPage : Page
         App.Main?.RefreshFlyoutContent();
     }
 
-    private void UpdateApiStatus()
+    private void UpdateMemorySaverLabel()
     {
+        var minutes = (int)MemorySaverSlider.Value;
+        MemorySaverLabel.Text = minutes <= 0 ? "不回收" : $"{minutes} 分钟";
+    }
+
+    private void OnMemorySaverChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        if (MemorySaverLabel is null)
+        {
+            return;
+        }
+
+        UpdateMemorySaverLabel();
+
+        if (_suppress)
+        {
+            return;
+        }
+
+        App.Settings.MemorySaverAfterMinutes = (int)MemorySaverSlider.Value;
+        App.SaveSettings();
+        App.Main?.ApplyMemorySaverSetting();
+    }
+
+    private void UpdateApiStatus()    {
         var port = App.Settings.ApiPort is > 0 and < 65536 ? App.Settings.ApiPort : 8637;
 
         ApiStatusText.Text = App.Api?.IsRunning == true

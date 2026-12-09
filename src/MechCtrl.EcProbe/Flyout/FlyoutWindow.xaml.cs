@@ -378,8 +378,6 @@ public sealed partial class FlyoutWindow : Window
 
         if (_wantVisible)
         {
-            _idleTrimTimer?.Stop();
-
             if (_windowShown)
             {
                 AnimateToShown();
@@ -510,8 +508,6 @@ public sealed partial class FlyoutWindow : Window
         Panel.SetActive(false);
         Panel.SetWindowSettled(false);
         StopAutoHideTimer();
-        _idleTrimTimer?.Stop();
-
         _targetRect = targetRect;
 
         WindowChrome.PlaceBelowTaskbar(_hwnd);
@@ -532,38 +528,6 @@ public sealed partial class FlyoutWindow : Window
         }
 
         WorkingSetTrimmer.EndActivity("Flyout");
-        ScheduleIdleTrim();
-    }
-
-    private DispatcherQueueTimer? _idleTrimTimer;
-    private const int IdleTrimDelayMs = 60_000;
-
-    private void ScheduleIdleTrim()
-    {
-        _idleTrimTimer ??= CreateIdleTrimTimer();
-        _idleTrimTimer.Stop();
-        _idleTrimTimer.Interval = TimeSpan.FromMilliseconds(IdleTrimDelayMs);
-        _idleTrimTimer.Start();
-    }
-
-    private DispatcherQueueTimer CreateIdleTrimTimer()
-    {
-        var timer = DispatcherQueue.CreateTimer();
-        timer.IsRepeating = false;
-
-        timer.Tick += (_, _) =>
-        {
-            timer.Stop();
-
-            if (_closing || _windowShown || _wantVisible || WorkingSetTrimmer.IsUiActive)
-            {
-                return;
-            }
-
-            WorkingSetTrimmer.TryTrimIfAbove(320, "迷你面板空闲");
-        };
-
-        return timer;
     }
 
     private void ApplyContentSize(double contentHeightDip)
@@ -599,8 +563,6 @@ public sealed partial class FlyoutWindow : Window
 
         try
         {
-            _idleTrimTimer?.Stop();
-
             var offscreen = _targetRect;
             offscreen.X = -32000;
             offscreen.Y = -32000;
@@ -686,9 +648,6 @@ public sealed partial class FlyoutWindow : Window
 
         StopAutoHideTimer();
         _autoHideTimer = null;
-
-        _idleTrimTimer?.Stop();
-        _idleTrimTimer = null;
 
         if (_displayHooked && Panel.XamlRoot is not null)
         {
