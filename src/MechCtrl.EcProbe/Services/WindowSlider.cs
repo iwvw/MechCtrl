@@ -59,6 +59,7 @@ internal sealed class WindowSlider : IDisposable
     private int _durationMs;
     private bool _easeIn;
     private Action? _onCompleted;
+    private RectInt32? _fromOverride;
     private int _generation;
     private int _disposeState;
     private volatile bool _hasRequest;
@@ -81,7 +82,7 @@ internal sealed class WindowSlider : IDisposable
 
     public bool IsRunning => _hasRequest;
 
-    public void Animate(RectInt32 to, int durationMs, bool easeIn, Action? onCompleted)
+    public void Animate(RectInt32 to, int durationMs, bool easeIn, Action? onCompleted, RectInt32? from = null)
     {
         lock (_gate)
         {
@@ -90,6 +91,7 @@ internal sealed class WindowSlider : IDisposable
             _durationMs = durationMs <= 0 ? 0 : Math.Max(MinDurationMs, durationMs);
             _easeIn = easeIn;
             _onCompleted = onCompleted;
+            _fromOverride = from;
             _hasRequest = true;
         }
 
@@ -103,6 +105,7 @@ internal sealed class WindowSlider : IDisposable
             _generation++;
             _hasRequest = false;
             _onCompleted = null;
+            _fromOverride = null;
         }
 
         _signal.Set();
@@ -120,6 +123,7 @@ internal sealed class WindowSlider : IDisposable
             _generation++;
             _hasRequest = false;
             _onCompleted = null;
+            _fromOverride = null;
         }
 
         _disposed = true;
@@ -148,6 +152,7 @@ internal sealed class WindowSlider : IDisposable
                 int generation;
                 bool easeIn;
                 Action? onCompleted;
+                RectInt32? fromOverride;
 
                 lock (_gate)
                 {
@@ -161,9 +166,10 @@ internal sealed class WindowSlider : IDisposable
                     easeIn = _easeIn;
                     generation = _generation;
                     onCompleted = _onCompleted;
+                    fromOverride = _fromOverride;
                 }
 
-                var finished = RunAnimation(generation, to, durationMs, easeIn);
+                var finished = RunAnimation(generation, to, durationMs, easeIn, fromOverride);
 
                 if (!finished)
                 {
@@ -180,6 +186,7 @@ internal sealed class WindowSlider : IDisposable
 
                     _hasRequest = false;
                     _onCompleted = null;
+                    _fromOverride = null;
                 }
 
                 if (onCompleted is not null)
@@ -194,9 +201,9 @@ internal sealed class WindowSlider : IDisposable
         }
     }
 
-    private bool RunAnimation(int generation, RectInt32 to, int durationMs, bool easeIn)
+    private bool RunAnimation(int generation, RectInt32 to, int durationMs, bool easeIn, RectInt32? fromOverride)
     {
-        var from = WindowChrome.GetCurrentRect(_hwnd);
+        var from = fromOverride ?? WindowChrome.GetCurrentRect(_hwnd);
         if (from.Width <= 0 || from.Height <= 0)
         {
             from = to;

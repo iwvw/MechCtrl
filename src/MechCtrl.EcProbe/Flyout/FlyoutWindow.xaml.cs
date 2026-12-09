@@ -205,36 +205,33 @@ public sealed partial class FlyoutWindow : Window
 
         WindowChrome.GetCursorPos(out var point);
         var dy = point.Y - _dragStartCursorY;
-        var current = WindowChrome.GetCurrentRect(_hwnd);
 
         if (dy >= _dragStartRect.Height * DragDismissThresholdRatio)
         {
-            DismissFromDrag(current);
+            DismissFromDrag();
         }
         else
         {
-            SnapBackFromDrag(current);
+            SnapBackFromDrag();
         }
     }
 
-    private void DismissFromDrag(RectInt32 current)
+    private void DismissFromDrag()
     {
         _wantVisible = false;
-        WindowChrome.PlaceBelowTaskbar(_hwnd);
+        _dragging = false;
 
-        _slider.Animate(SlideMath.Hidden(current, SlideDirection.BottomUp),
-            AnimationSettings.Scale(HideDurationMs), true, () =>
-            {
-                _appWindow.Hide();
-                _windowShown = false;
-                _targetRect = ComputeTargetRect();
-                _appWindow.MoveAndResize(_targetRect);
-            });
+        var target = ComputeTargetRect();
+        var from = WindowChrome.GetCurrentRect(_hwnd);
+
+        _appWindow.MoveAndResize(target);
+        BeginHideAnimation(target, from);
     }
 
-    private void SnapBackFromDrag(RectInt32 current)
+    private void SnapBackFromDrag()
     {
         _wantVisible = true;
+        _targetRect = ComputeTargetRect();
         _slider.Animate(_targetRect, AnimationSettings.Scale(SnapBackDurationMs), false, OnShownSettled);
     }
 
@@ -495,7 +492,7 @@ public sealed partial class FlyoutWindow : Window
 
     private void OnShownSettled()
     {
-        if (!_wantVisible)
+        if (!_wantVisible || !_windowShown)
         {
             return;
         }
@@ -505,28 +502,34 @@ public sealed partial class FlyoutWindow : Window
 
     private void AnimateToHidden()
     {
+        BeginHideAnimation(ComputeTargetRect());
+    }
+
+    private void BeginHideAnimation(RectInt32 targetRect, RectInt32? from = null)
+    {
         Panel.SetActive(false);
         Panel.SetWindowSettled(false);
         StopAutoHideTimer();
+        _idleTrimTimer?.Stop();
 
-        _targetRect = ComputeTargetRect();
+        _targetRect = targetRect;
 
         WindowChrome.PlaceBelowTaskbar(_hwnd);
 
         var hidden = SlideMath.Hidden(_targetRect, SlideDirection.BottomUp);
-        _slider.Animate(hidden, AnimationSettings.Scale(HideDurationMs), true, OnHiddenSettled);
+        _slider.Animate(hidden, AnimationSettings.Scale(HideDurationMs), true, OnHiddenSettled, from);
     }
 
     private void OnHiddenSettled()
     {
-        if (_wantVisible)
-        {
-            return;
-        }
-
         _appWindow.Hide();
         _windowShown = false;
         _appWindow.MoveAndResize(_targetRect);
+
+        if (_wantVisible)
+        {
+            _wantVisible = false;
+        }
 
         WorkingSetTrimmer.EndActivity("Flyout");
         ScheduleIdleTrim();

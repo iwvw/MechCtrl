@@ -534,8 +534,7 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void CreateTray()
-    {
+    private void CreateTray()    {
         _tray.LeftClicked += () => Dispatch(ToggleFlyout);
         _tray.OpenRequested += () => Dispatch(ShowAndActivate);
         _tray.PanelRequested += () => Dispatch(ToggleFlyout);
