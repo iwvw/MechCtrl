@@ -58,6 +58,22 @@ public sealed class UiSettings
     public string ApiToken { get; set; } = string.Empty;
 
     public int MemorySaverAfterMinutes { get; set; } = 10;
+
+    public bool AutoCheckUpdate { get; set; } = true;
+
+    public bool UpdateCheckOnStartup { get; set; } = true;
+
+    public bool UpdateAutoInstall { get; set; }
+
+    public bool UpdateSuppressNotifications { get; set; }
+
+    public int UpdateCheckIntervalHours { get; set; } = 24;
+
+    public string UpdateLastCheckedUtc { get; set; } = string.Empty;
+
+    public string UpdateSkippedVersion { get; set; } = string.Empty;
+
+    public string GitHubAccelerator { get; set; } = string.Empty;
 }
 
 internal static class SettingsStore
@@ -155,6 +171,14 @@ internal static class SettingsStore
                 ApiPort = ReadInt(root, nameof(UiSettings.ApiPort), 8637),
                 ApiToken = ReadString(root, nameof(UiSettings.ApiToken), string.Empty),
                 MemorySaverAfterMinutes = ReadInt(root, nameof(UiSettings.MemorySaverAfterMinutes), 10),
+                AutoCheckUpdate = ReadBool(root, nameof(UiSettings.AutoCheckUpdate), true),
+                UpdateCheckOnStartup = ReadBool(root, nameof(UiSettings.UpdateCheckOnStartup), true),
+                UpdateAutoInstall = ReadBool(root, nameof(UiSettings.UpdateAutoInstall), false),
+                UpdateSuppressNotifications = ReadBool(root, nameof(UiSettings.UpdateSuppressNotifications), false),
+                UpdateCheckIntervalHours = ReadInt(root, nameof(UiSettings.UpdateCheckIntervalHours), 24),
+                UpdateLastCheckedUtc = ReadString(root, nameof(UiSettings.UpdateLastCheckedUtc), string.Empty),
+                UpdateSkippedVersion = ReadString(root, nameof(UiSettings.UpdateSkippedVersion), string.Empty),
+                GitHubAccelerator = ReadString(root, nameof(UiSettings.GitHubAccelerator), string.Empty),
             };
 
             return s;

@@ -70,7 +70,8 @@
           UseLayoutRounding="True"
           Padding="{StaticResource PanelPadding}"
           RowSpacing="{StaticResource PanelGap}"
-          VerticalAlignment="Bottom" Background="Transparent">        <Grid.RowDefinitions>
+          VerticalAlignment="Bottom" Background="Transparent">
+        <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
@@ -305,7 +306,44 @@
             </StackPanel>
         </ScrollViewer>
 
-        <Grid Grid.Row="1" x:Name="BottomBar" ColumnSpacing="{StaticResource PanelGap}">
+        <StackPanel Grid.Row="1" x:Name="FooterStack">
+            <Button x:Name="UpdateBanner"
+                    Visibility="Collapsed"
+                    Margin="0,0,0,8"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch"
+                    MinHeight="0"
+                    Padding="0"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    Click="OnUpdateBannerClick">
+                <Grid x:Name="UpdateBannerSurface"
+                      CornerRadius="6"
+                      Padding="10,6"
+                      Background="{ThemeResource AccentFillColorDefaultBrush}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Ellipse x:Name="UpdateBannerDot"
+                             Grid.Column="0" Width="6" Height="6" VerticalAlignment="Center" Margin="0,0,8,0"
+                             Fill="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                    <TextBlock x:Name="UpdateBannerText"
+                               Grid.Column="1"
+                               VerticalAlignment="Center"
+                               FontSize="12"
+                               Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
+                               TextTrimming="CharacterEllipsis"
+                               Text="发现新版本" />
+                    <FontIcon x:Name="UpdateBannerChevron"
+                              Grid.Column="2" FontSize="11"
+                              Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
+                              Glyph="&#xE76C;" VerticalAlignment="Center" />
+                </Grid>
+            </Button>
+
+            <Grid x:Name="BottomBar" ColumnSpacing="{StaticResource PanelGap}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="*" />
@@ -337,6 +375,7 @@
                     Click="OnCollapseClick">
                 <FontIcon FontSize="13" Glyph="&#xE70D;" />
             </Button>
-        </Grid>
+            </Grid>
+        </StackPanel>
     </Grid>
 </UserControl>

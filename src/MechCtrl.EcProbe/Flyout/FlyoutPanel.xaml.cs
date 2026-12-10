@@ -31,6 +31,7 @@ public sealed partial class FlyoutPanel : UserControl
 
     public event Action? CollapseRequested;
     public event Action? OpenRequested;
+    public event Action? UpdateRequested;
 
     public event Action<double>? LayoutHeightChanged;
 
@@ -50,7 +51,7 @@ public sealed partial class FlyoutPanel : UserControl
         Loaded += OnLoaded;
         RootGrid.SizeChanged += (_, _) => ReportContentHeight();
         ContentStack.SizeChanged += (_, _) => ReportContentHeight();
-        BottomBar.SizeChanged += (_, _) => ReportContentHeight();
+        FooterStack.SizeChanged += (_, _) => ReportContentHeight();
 
         RootGrid.AddHandler(PointerPressedEvent,
             new Microsoft.UI.Xaml.Input.PointerEventHandler(OnRootPointerPressed), true);
@@ -211,16 +212,16 @@ public sealed partial class FlyoutPanel : UserControl
             list = ContentStack.ActualHeight;
         }
 
-        var bar = BottomBar.DesiredSize.Height;
-        if (bar <= 0)
+        var footer = FooterStack.DesiredSize.Height;
+        if (footer <= 0)
         {
-            bar = BottomBar.ActualHeight;
+            footer = FooterStack.ActualHeight;
         }
 
         if (list > 0)
         {
             return RootGrid.Padding.Top + list + RootGrid.RowSpacing
-                   + bar + RootGrid.Padding.Bottom;
+                   + footer + RootGrid.Padding.Bottom;
         }
 
         var height = RootGrid.DesiredSize.Height;
@@ -252,14 +253,14 @@ public sealed partial class FlyoutPanel : UserControl
                 list = ContentStack.ActualHeight;
             }
 
-            var bar = BottomBar.DesiredSize.Height;
-            if (bar <= 0)
+            var footer = FooterStack.DesiredSize.Height;
+            if (footer <= 0)
             {
-                bar = BottomBar.ActualHeight;
+                footer = FooterStack.ActualHeight;
             }
 
             var height = RootGrid.Padding.Top + list + RootGrid.RowSpacing
-                         + bar + RootGrid.Padding.Bottom;
+                         + footer + RootGrid.Padding.Bottom;
 
             if (list <= 0)
             {
@@ -293,6 +294,63 @@ public sealed partial class FlyoutPanel : UserControl
 
         RootGrid.UpdateLayout();
         ReportContentHeight();
+    }
+
+    private static readonly SolidColorBrush ReadyBannerBrush =
+        new(Windows.UI.Color.FromArgb(0xFF, 0x10, 0x7C, 0x10));
+
+    private static readonly SolidColorBrush ReadyBannerForeground =
+        new(Windows.UI.Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF));
+
+    private void SetBannerAccentTheme()
+    {
+        UpdateBannerSurface.ClearValue(Panel.BackgroundProperty);
+        UpdateBannerDot.ClearValue(Microsoft.UI.Xaml.Shapes.Shape.FillProperty);
+        UpdateBannerText.ClearValue(TextBlock.ForegroundProperty);
+        UpdateBannerChevron.ClearValue(IconElement.ForegroundProperty);
+    }
+
+    private void SetBannerReadyTheme()
+    {
+        UpdateBannerSurface.Background = ReadyBannerBrush;
+        UpdateBannerDot.Fill = ReadyBannerForeground;
+        UpdateBannerText.Foreground = ReadyBannerForeground;
+        UpdateBannerChevron.Foreground = ReadyBannerForeground;
+    }
+
+    public void ApplyUpdateState(UpdateState state)
+    {
+        switch (state.Stage)
+        {
+            case UpdateStage.Available when state.Info.HasUpdate:
+                SetBannerAccentTheme();
+                UpdateBannerText.Text = $"发现新版本 v{state.Info.LatestVersion} · 点击更新";
+                UpdateBanner.Visibility = Visibility.Visible;
+                break;
+
+            case UpdateStage.Downloading when state.Info.HasUpdate:
+                SetBannerAccentTheme();
+                UpdateBannerText.Text = $"正在下载 v{state.Info.LatestVersion} ({state.Progress * 100:0}%)";
+                UpdateBanner.Visibility = Visibility.Visible;
+                break;
+
+            case UpdateStage.ReadyToInstall when state.Info.HasUpdate:
+                SetBannerReadyTheme();
+                UpdateBannerText.Text = $"v{state.Info.LatestVersion} 已就绪 · 点击重启更新";
+                UpdateBanner.Visibility = Visibility.Visible;
+                break;
+
+            default:
+                UpdateBanner.Visibility = Visibility.Collapsed;
+                break;
+        }
+
+        InvalidateHeight();
+    }
+
+    private void OnUpdateBannerClick(object sender, RoutedEventArgs e)
+    {
+        UpdateRequested?.Invoke();
     }
 
     public void RefreshState()

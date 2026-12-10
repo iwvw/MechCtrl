@@ -43,10 +43,9 @@ internal sealed class WindowSlider : IDisposable
     private const uint SwpNoZorder = 0x0004;
     private const uint SwpNoActivate = 0x0010;
     private const uint SwpNoOwnerZorder = 0x0200;
+    private const uint SwpNoSendChanging = 0x0400;
     private const uint SwpAsyncWindowPos = 0x4000;
 
-    private const int MaxFrameRate = 120;
-    private const double FrameIntervalMs = 1000.0 / MaxFrameRate;
     private const int MinDurationMs = 140;
 
     private readonly IntPtr _hwnd;
@@ -64,8 +63,6 @@ internal sealed class WindowSlider : IDisposable
     private int _disposeState;
     private volatile bool _hasRequest;
     private volatile bool _disposed;
-
-    private static int _timerResRaised;
 
     public WindowSlider(IntPtr hwnd, DispatcherQueue dispatcher)
     {
@@ -218,13 +215,13 @@ internal sealed class WindowSlider : IDisposable
 
         if (Math.Abs(dx) < 1 && Math.Abs(dy) < 1 && Math.Abs(dw) < 1 && Math.Abs(dh) < 1)
         {
-            ApplyFrame(to, true, sizeFixed);
+            ApplyFrame(to, false, sizeFixed);
             return true;
         }
 
         if (durationMs <= 0)
         {
-            ApplyFrame(to, true, sizeFixed);
+            ApplyFrame(to, false, sizeFixed);
             return true;
         }
 
@@ -237,53 +234,73 @@ internal sealed class WindowSlider : IDisposable
         var ratio = reference > 0 ? Math.Min(1.0, distance / reference) : 1.0;
         var effective = Math.Clamp((int)Math.Round(durationMs * ratio), MinDurationMs, durationMs);
 
-        EnsureTimerResolution();
-
-        var clock = Stopwatch.StartNew();
-        var frame = 0;
-
-        while (true)
+        _ = timeBeginPeriod(1);
+        try
         {
-            lock (_gate)
+            // 先对齐到一次 DWM VSync 再启动计时器，吸收首次唤醒延迟并与屏幕刷新率 1:1 同步。
+            WaitNextVSync();
+
+            var clock = Stopwatch.StartNew();
+            var lastRect = from;
+
+            while (true)
             {
-                if (generation != _generation || _disposed)
+                lock (_gate)
                 {
-                    return false;
+                    if (generation != _generation || _disposed)
+                    {
+                        return false;
+                    }
                 }
+
+                var elapsed = clock.Elapsed.TotalMilliseconds;
+                var progress = elapsed / effective;
+
+                if (progress >= 1.0)
+                {
+                    // 末帧同步落位，保证排在所有异步中间帧之后精确收尾。
+                    ApplyFrame(to, false, sizeFixed);
+                    return true;
+                }
+
+                var eased = easeIn ? SlideMath.EaseInQuad(progress) : SlideMath.EaseOutCubic(progress);
+
+                var rect = new RectInt32(
+                    (int)Math.Round(from.X + dx * eased),
+                    (int)Math.Round(from.Y + dy * eased),
+                    (int)Math.Round(from.Width + dw * eased),
+                    (int)Math.Round(from.Height + dh * eased));
+
+                if (rect.X != lastRect.X || rect.Y != lastRect.Y
+                    || rect.Width != lastRect.Width || rect.Height != lastRect.Height)
+                {
+                    ApplyFrame(rect, true, sizeFixed);
+                    lastRect = rect;
+                }
+
+                WaitNextVSync();
             }
-
-            var elapsed = clock.Elapsed.TotalMilliseconds;
-            var progress = elapsed / effective;
-
-            if (progress >= 1.0)
-            {
-                ApplyFrame(to, true, sizeFixed);
-                return true;
-            }
-
-            var eased = easeIn ? SlideMath.EaseInQuad(progress) : SlideMath.EaseOutCubic(progress);
-
-            var rect = new RectInt32(
-                (int)Math.Round(from.X + dx * eased),
-                (int)Math.Round(from.Y + dy * eased),
-                (int)Math.Round(from.Width + dw * eased),
-                (int)Math.Round(from.Height + dh * eased));
-
-            ApplyFrame(rect, true, sizeFixed);
-
-            frame++;
-            var nextDeadline = Math.Min(effective, frame * FrameIntervalMs);
-            var wait = nextDeadline - clock.Elapsed.TotalMilliseconds;
-
-            Thread.Sleep(wait > 1.0 ? (int)Math.Round(wait) : 1);
+        }
+        finally
+        {
+            _ = timeEndPeriod(1);
         }
     }
 
-    private static void EnsureTimerResolution()
+    private static void WaitNextVSync()
     {
-        if (Interlocked.Exchange(ref _timerResRaised, 1) == 0)
+        var start = Stopwatch.GetTimestamp();
+        var hr = DwmFlush();
+        if (hr != 0)
         {
-            _ = timeBeginPeriod(1);
+            Thread.Sleep(4);
+            return;
+        }
+
+        var elapsedMs = (Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency;
+        if (elapsedMs < 1.5)
+        {
+            Thread.Sleep(4);
         }
     }
 
@@ -292,7 +309,7 @@ internal sealed class WindowSlider : IDisposable
         var flags = SwpNoZorder | SwpNoActivate | SwpNoOwnerZorder;
         if (async)
         {
-            flags |= SwpAsyncWindowPos;
+            flags |= SwpAsyncWindowPos | SwpNoSendChanging;
         }
 
         if (sizeFixed)
@@ -303,10 +320,16 @@ internal sealed class WindowSlider : IDisposable
         _ = SetWindowPos(_hwnd, IntPtr.Zero, rect.X, rect.Y, rect.Width, rect.Height, flags);
     }
 
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmFlush();
+
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool SetWindowPos(
         IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
 
     [DllImport("winmm.dll")]
     private static extern uint timeBeginPeriod(uint uPeriod);
+
+    [DllImport("winmm.dll")]
+    private static extern uint timeEndPeriod(uint uPeriod);
 }

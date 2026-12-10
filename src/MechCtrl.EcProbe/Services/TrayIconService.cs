@@ -244,6 +244,18 @@ internal sealed class TrayIconService : IDisposable
         }
     }
 
+    public void ShowNotification(string title, string message)
+    {
+        try
+        {
+            _icon?.ShowNotification(title, message);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"tray notification failed: {ex.Message}");
+        }
+    }
+
     public void HandleSystemResume()
     {
         var icon = _icon;

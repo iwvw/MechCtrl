@@ -34,6 +34,12 @@ public sealed partial class FlyoutWindow : Window
     private double _contentHeightDip;
     private bool _closing;
 
+    private int _showGeneration;
+    private EventHandler<object>? _pendingFirstFrame;
+    private DispatcherQueueTimer? _firstFrameFallback;
+
+    public event Action? UpdateRequested;
+
     public FlyoutWindow()
     {
         InitializeComponent();
@@ -67,6 +73,11 @@ public sealed partial class FlyoutWindow : Window
         {
             Hide();
             App.Main?.ShowAndActivate();
+        };
+        Panel.UpdateRequested += () =>
+        {
+            Hide();
+            UpdateRequested?.Invoke();
         };
         Panel.LayoutHeightChanged += OnLayoutHeightChanged;
         Panel.PointerEntered += (_, _) => RestartAutoHideTimer();
@@ -129,6 +140,7 @@ public sealed partial class FlyoutWindow : Window
 
         _targetRect = ComputeTargetRect();
 
+        CancelPendingFirstFrame();
         _slider.Cancel();
         _appWindow.MoveAndResize(_targetRect);
 
@@ -171,6 +183,7 @@ public sealed partial class FlyoutWindow : Window
             return;
         }
 
+        CancelPendingFirstFrame();
         _slider.Cancel();
         _dragging = true;
         _dragStartRect = WindowChrome.GetCurrentRect(_hwnd);
@@ -190,8 +203,7 @@ public sealed partial class FlyoutWindow : Window
         var dy = point.Y - _dragStartCursorY;
         var y = Math.Max(_dragStartRect.Y, _dragStartRect.Y + dy);
 
-        _appWindow.MoveAndResize(
-            new RectInt32(_dragStartRect.X, y, _dragStartRect.Width, _dragStartRect.Height));
+        _appWindow.Move(new PointInt32(_dragStartRect.X, y));
     }
 
     private void OnDragEnded()
@@ -224,7 +236,8 @@ public sealed partial class FlyoutWindow : Window
         var target = ComputeTargetRect();
         var from = WindowChrome.GetCurrentRect(_hwnd);
 
-        _appWindow.MoveAndResize(target);
+        // 不把窗口瞬移回 target：直接从松手时的真实位置 from 向下滑出，
+        // 避免在动画起步前闪回顶部。隐藏后的归位由 OnHiddenSettled 负责。
         BeginHideAnimation(target, from);
     }
 
@@ -397,11 +410,10 @@ public sealed partial class FlyoutWindow : Window
     {
         WorkingSetTrimmer.BeginActivity("Flyout");
 
-        Panel.SetActive(true);
+        // 滑入期间暂不启动实时遥测渲染与硬件刷新，避免后台回调在动画中途抢占 UI 线程。
+        Panel.SetActive(false);
         Panel.SetWindowSettled(false);
         Panel.ResetInteractionState();
-        Panel.ApplySettings();
-        Panel.RefreshState();
 
         _targetRect = ComputeTargetRect();
 
@@ -422,6 +434,7 @@ public sealed partial class FlyoutWindow : Window
 
         if (needsMeasure)
         {
+            Panel.ApplySettings();
             Panel.UpdateLayout();
 
             var measured = Panel.MeasureContent();
@@ -430,13 +443,76 @@ public sealed partial class FlyoutWindow : Window
                 _contentHeightDip = measured;
                 _heightDip = HeightFromContent(measured);
                 _targetRect = ComputeTargetRect();
+                _appWindow.MoveAndResize(SlideMath.Hidden(_targetRect, SlideDirection.BottomUp));
             }
         }
 
-        _slider.Animate(_targetRect, AnimationSettings.Scale(ShowDurationMs), false, OnShownSettled);
+        // 等 XAML/DWM 提交完首帧再起表滑入，吸收冷启动/长闲置后的首帧唤醒延迟。
+        StartSlideAfterFirstFrame();
         RestartAutoHideTimer();
+    }
 
-        _ = DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, PrepareContent);
+    private void StartSlideAfterFirstFrame()
+    {
+        CancelPendingFirstFrame();
+        var gen = ++_showGeneration;
+
+        void BeginSlide()
+        {
+            if (gen != _showGeneration || _closing || !_wantVisible || !_windowShown)
+            {
+                return;
+            }
+
+            CancelPendingFirstFrame();
+            WindowChrome.PlaceBelowTaskbar(_hwnd);
+            _slider.Animate(_targetRect, AnimationSettings.Scale(ShowDurationMs), false, OnShownSettled);
+        }
+
+        _pendingFirstFrame = (_, _) => BeginSlide();
+        CompositionTarget.Rendering += _pendingFirstFrame;
+
+        _firstFrameFallback ??= CreateFirstFrameFallback();
+        _firstFrameFallback.Stop();
+        _firstFrameFallback.Interval = TimeSpan.FromMilliseconds(120);
+        _firstFrameFallback.Start();
+    }
+
+    private DispatcherQueueTimer CreateFirstFrameFallback()
+    {
+        var timer = DispatcherQueue.CreateTimer();
+        timer.IsRepeating = false;
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            if (_pendingFirstFrame is null)
+            {
+                return;
+            }
+
+            if (_closing || !_wantVisible || !_windowShown)
+            {
+                CancelPendingFirstFrame();
+                return;
+            }
+
+            CancelPendingFirstFrame();
+            WindowChrome.PlaceBelowTaskbar(_hwnd);
+            _slider.Animate(_targetRect, AnimationSettings.Scale(ShowDurationMs), false, OnShownSettled);
+        };
+        return timer;
+    }
+
+    private void CancelPendingFirstFrame()
+    {
+        _showGeneration++;
+        if (_pendingFirstFrame is not null)
+        {
+            CompositionTarget.Rendering -= _pendingFirstFrame;
+            _pendingFirstFrame = null;
+        }
+
+        _firstFrameFallback?.Stop();
     }
 
     private void PrepareContent()
@@ -446,6 +522,9 @@ public sealed partial class FlyoutWindow : Window
             return;
         }
 
+        Panel.SetActive(true);
+        Panel.ApplySettings();
+        Panel.RefreshState();
         Panel.UpdateLayout();
 
         var measured = Panel.MeasureContent();
@@ -469,9 +548,8 @@ public sealed partial class FlyoutWindow : Window
 
     private void AnimateToShown()
     {
+        CancelPendingFirstFrame();
         WorkingSetTrimmer.BeginActivity("Flyout");
-
-        Panel.SetActive(true);
 
         if (!_windowShown)
         {
@@ -495,7 +573,7 @@ public sealed partial class FlyoutWindow : Window
             return;
         }
 
-        ApplyContentSize(_contentHeightDip);
+        PrepareContent();
     }
 
     private void AnimateToHidden()
@@ -505,6 +583,7 @@ public sealed partial class FlyoutWindow : Window
 
     private void BeginHideAnimation(RectInt32 targetRect, RectInt32? from = null)
     {
+        CancelPendingFirstFrame();
         Panel.SetActive(false);
         Panel.SetWindowSettled(false);
         StopAutoHideTimer();
@@ -637,6 +716,8 @@ public sealed partial class FlyoutWindow : Window
 
     public bool IsVisible => _windowShown;
 
+    public void ApplyUpdateState(UpdateState state) => Panel.ApplyUpdateState(state);
+
     public void CloseFlyout()
     {
         if (_closing)
@@ -645,6 +726,8 @@ public sealed partial class FlyoutWindow : Window
         }
 
         _closing = true;
+        CancelPendingFirstFrame();
+        _firstFrameFallback = null;
 
         StopAutoHideTimer();
         _autoHideTimer = null;

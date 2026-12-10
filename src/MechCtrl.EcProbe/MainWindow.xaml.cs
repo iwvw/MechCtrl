@@ -97,7 +97,7 @@ public sealed partial class MainWindow : Window
         {
             _appWindow.Hide();
             ScheduleIdleTrim();
-            ScheduleFlyoutWarmUp(3000);
+            ScheduleFlyoutWarmUp(1000);
         }
         else
         {
@@ -601,7 +601,207 @@ public sealed partial class MainWindow : Window
 
     private FlyoutWindow CreateFlyout()
     {
-        return new FlyoutWindow();
+        var flyout = new FlyoutWindow();
+        flyout.UpdateRequested += () =>
+        {
+            if (App.Updates?.State.Stage == UpdateStage.ReadyToInstall)
+            {
+                App.Updates.RestartToInstall();
+                return;
+            }
+            ShowAndActivate();
+            _ = ShowUpdateDialogAsync();
+        };
+        if (App.Updates is { } updates)
+        {
+            flyout.ApplyUpdateState(updates.State);
+        }
+        return flyout;
+    }
+
+    private static readonly SolidColorBrush ReadyPillBrush =
+        new(Windows.UI.Color.FromArgb(0xFF, 0x10, 0x7C, 0x10));
+
+    private static readonly SolidColorBrush ReadyPillForeground =
+        new(Windows.UI.Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF));
+
+    private bool _updateDialogOpen;
+
+    private void SetPillAccentTheme()
+    {
+        UpdatePillSurface.ClearValue(Panel.BackgroundProperty);
+        UpdatePillDot.ClearValue(Microsoft.UI.Xaml.Shapes.Shape.FillProperty);
+        UpdatePillText.ClearValue(TextBlock.ForegroundProperty);
+    }
+
+    private void SetPillReadyTheme()
+    {
+        UpdatePillSurface.Background = ReadyPillBrush;
+        UpdatePillDot.Fill = ReadyPillForeground;
+        UpdatePillText.Foreground = ReadyPillForeground;
+    }
+
+    public void ApplyUpdateState(UpdateState state)
+    {
+        _flyout?.ApplyUpdateState(state);
+
+        if (UpdatePill is null || UpdatePillText is null) return;
+
+        switch (state.Stage)
+        {
+            case UpdateStage.Available when state.Info.HasUpdate:
+                SetPillAccentTheme();
+                UpdatePillText.Text = $"v{state.Info.LatestVersion} 可更新";
+                ToolTipService.SetToolTip(UpdatePill, "发现新版本，点击查看更新说明或立即更新");
+                UpdatePill.Visibility = Visibility.Visible;
+                break;
+
+            case UpdateStage.Downloading when state.Info.HasUpdate:
+                SetPillAccentTheme();
+                UpdatePillText.Text = $"下载 {state.Progress * 100:0}%";
+                ToolTipService.SetToolTip(UpdatePill, $"正在后台下载 v{state.Info.LatestVersion}");
+                UpdatePill.Visibility = Visibility.Visible;
+                break;
+
+            case UpdateStage.ReadyToInstall when state.Info.HasUpdate:
+                SetPillReadyTheme();
+                UpdatePillText.Text = $"v{state.Info.LatestVersion} 重启更新";
+                ToolTipService.SetToolTip(UpdatePill, "新版本已下载就绪，点击重启完成更新");
+                UpdatePill.Visibility = Visibility.Visible;
+                break;
+
+            case UpdateStage.Installing:
+                SetPillReadyTheme();
+                UpdatePillText.Text = "正在重启…";
+                UpdatePill.Visibility = Visibility.Visible;
+                break;
+
+            default:
+                UpdatePill.Visibility = Visibility.Collapsed;
+                break;
+        }
+    }
+
+    public void NotifyUpdateAvailable(UpdateInfo info, bool notify)
+    {
+        if (!notify || !App.Settings.ShowTrayIcon) return;
+        _tray.ShowNotification("MechCtrl 有新版本", $"v{info.LatestVersion} 已发布，点击顶栏胶囊或迷你面板即可更新。");
+    }
+
+    public void NotifyUpdateReadyToInstall(UpdateInfo info, bool notify)
+    {
+        if (!notify || !App.Settings.ShowTrayIcon) return;
+        _tray.ShowNotification("MechCtrl 更新已就绪", $"v{info.LatestVersion} 已在后台下载完成，点击胶囊即可重启更新。");
+    }
+
+    private async void OnUpdatePillClick(object sender, RoutedEventArgs e)
+    {
+        await ShowUpdateDialogAsync();
+    }
+
+    public async Task ShowUpdateDialogAsync()
+    {
+        if (_updateDialogOpen) return;
+        var updates = App.Updates;
+        if (updates is null) return;
+
+        var state = updates.State;
+        if (!state.Info.HasUpdate) return;
+        if (state.Stage is UpdateStage.Downloading or UpdateStage.Installing) return;
+
+        _updateDialogOpen = true;
+        try
+        {
+            var ready = state.Stage == UpdateStage.ReadyToInstall;
+            var notes = SummarizeReleaseNotes(state.Info.Notes);
+            var body = $"当前版本 v{UpdateService.CurrentVersion()} → 最新版本 v{state.Info.LatestVersion}\n\n"
+                     + (notes is null ? string.Empty : notes + "\n\n")
+                     + (ready
+                         ? "安装包已在后台下载并校验完成，点击「立即重启更新」即可完成升级。"
+                         : "更新将下载安装包并自动重启 MechCtrl，硬件配置与预设不会丢失。");
+
+            var dialog = new ContentDialog
+            {
+                Title = ready ? "更新已就绪" : "发现新版本",
+                Content = new ScrollViewer
+                {
+                    MaxHeight = 360,
+                    Content = new TextBlock
+                    {
+                        Text = body,
+                        TextWrapping = TextWrapping.Wrap,
+                    },
+                },
+                PrimaryButtonText = ready ? "立即重启更新" : "立即更新",
+                SecondaryButtonText = ready ? null : "跳过此版本",
+                CloseButtonText = "稍后",
+                DefaultButton = ContentDialogButton.Primary,
+                XamlRoot = Content.XamlRoot,
+            };
+
+            var result = await dialog.ShowAsync();
+
+            if (result == ContentDialogResult.Secondary && !ready)
+            {
+                updates.SkipVersion(state.Info.LatestVersion);
+                return;
+            }
+
+            if (result != ContentDialogResult.Primary) return;
+
+            var ok = await updates.StartManualUpdateAsync();
+            if (!ok)
+            {
+                var errDialog = new ContentDialog
+                {
+                    Title = "更新失败",
+                    Content = "下载或校验更新包失败，请检查网络或下载加速设置后重试。",
+                    CloseButtonText = "知道了",
+                    XamlRoot = Content.XamlRoot,
+                };
+                await errDialog.ShowAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"update dialog failed: {ex.Message}");
+        }
+        finally
+        {
+            _updateDialogOpen = false;
+        }
+    }
+
+    private static string? SummarizeReleaseNotes(string? notes)
+    {
+        if (string.IsNullOrWhiteSpace(notes)) return null;
+
+        var lines = notes.Replace("\r\n", "\n").Split('\n');
+        var kept = new List<string>();
+        var chars = 0;
+
+        foreach (var raw in lines)
+        {
+            var line = raw.TrimEnd();
+            if (line.StartsWith("## 产物下载", StringComparison.Ordinal)
+                || line.StartsWith("---", StringComparison.Ordinal))
+            {
+                break;
+            }
+
+            if (line.Length == 0 && kept.Count == 0) continue;
+
+            kept.Add(line);
+            chars += line.Length;
+            if (chars > 600)
+            {
+                kept.Add("…");
+                break;
+            }
+        }
+
+        var text = string.Join("\n", kept).Trim();
+        return text.Length == 0 ? null : text;
     }
 
     public void WarmUpFlyout()

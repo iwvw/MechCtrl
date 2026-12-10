@@ -18,6 +18,8 @@ public partial class App : Application
 
     internal static LocalApiServer? Api { get; private set; }
 
+    public static UpdateCoordinator? Updates { get; private set; }
+
     private static Osd.OsdWindow? _osd;
 
     public static Osd.OsdWindow? Osd => _osd;
@@ -93,6 +95,7 @@ public partial class App : Application
             HardwareSession.Current.Start();
 
             StartApiServer();
+            StartUpdates();
         }
         catch (Exception ex)
         {
@@ -146,6 +149,7 @@ public partial class App : Application
         if (Settings.ApiEnabled)
         {
             StartApiServer();
+            StartUpdates();
         }
     }
 
@@ -162,6 +166,15 @@ public partial class App : Application
     {
         try
         {
+            Updates?.Dispose();
+        }
+        catch
+        {
+        }
+        Updates = null;
+
+        try
+        {
             Api?.Dispose();
         }
         catch (Exception ex)
@@ -170,6 +183,16 @@ public partial class App : Application
         }
 
         Api = null;
+    }
+
+    private static void StartUpdates()
+    {
+        var updates = new UpdateCoordinator();
+        updates.StateChanged += state => Main?.ApplyUpdateState(state);
+        updates.UpdateAvailable += (info, notify) => Main?.NotifyUpdateAvailable(info, notify);
+        updates.UpdateReadyToInstall += (info, notify) => Main?.NotifyUpdateReadyToInstall(info, notify);
+        Updates = updates;
+        updates.Start();
     }
 
     private static void RepairStartupTask()
