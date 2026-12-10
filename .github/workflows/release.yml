@@ -1,0 +1,192 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: '版本递增方式（none = 用当前 Directory.Build.props 版本）'
+        type: choice
+        required: true
+        default: patch
+        options:
+          - none
+          - patch
+          - minor
+          - major
+      version:
+        description: '显式版本号（如 0.4.0），填写后忽略上面的递增方式'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+env:
+  DOTNET_VERSION: '10.0.x'
+  DOTNET_NOLOGO: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  CONFIGURATION: Release
+
+jobs:
+  prepare:
+    name: Bump & tag
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Bump version
+        id: ver
+        shell: pwsh
+        run: |
+          $propsPath = "Directory.Build.props"
+          [xml]$xml = Get-Content -LiteralPath $propsPath
+          $current = (@($xml.Project.PropertyGroup.Version | Where-Object { $_ })[0]).Trim()
+          $explicit = "${{ github.event.inputs.version }}".Trim()
+          $bump = "${{ github.event.inputs.bump }}"
+
+          if (-not [string]::IsNullOrWhiteSpace($explicit)) {
+            $next = $explicit -replace '^v', ''
+          } elseif ($bump -eq 'none') {
+            $next = $current
+          } else {
+            $parts = $current.Split('.') | ForEach-Object { [int]$_ }
+            while ($parts.Count -lt 3) { $parts += 0 }
+            switch ($bump) {
+              'major' { $parts[0]++; $parts[1] = 0; $parts[2] = 0 }
+              'minor' { $parts[1]++; $parts[2] = 0 }
+              default { $parts[2]++ }
+            }
+            $next = "$($parts[0]).$($parts[1]).$($parts[2])"
+          }
+
+          if ($next -ne $current) {
+            $raw = Get-Content -LiteralPath $propsPath -Raw
+            $updated = $raw -replace "<Version>[^<]+</Version>", "<Version>$next</Version>"
+            Set-Content -LiteralPath $propsPath -Value $updated -NoNewline
+          }
+
+          Write-Host "Resolved version: $next"
+          "version=$next" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Commit & push tag
+        shell: pwsh
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add Directory.Build.props
+          git commit -m "chore: release v$v [skip ci]" || Write-Host "无变更可提交"
+          if (-not (git tag --list "v$v")) { git tag "v$v" } else { Write-Host "tag v$v 已存在，跳过" }
+          git push origin HEAD:${{ github.ref_name }}
+          git push origin "v$v"
+
+  build:
+    name: Build & Package (x64)
+    needs: [prepare]
+    if: always() && (needs.prepare.result == 'success' || needs.prepare.result == 'skipped')
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || github.sha }}
+
+      - name: Resolve version
+        id: ver
+        shell: pwsh
+        run: |
+          $v = "${{ needs.prepare.outputs.version }}"
+          if ([string]::IsNullOrWhiteSpace($v)) {
+            $v = $env:GITHUB_REF -replace '^refs/tags/v', ''
+            [xml]$xml = Get-Content -LiteralPath Directory.Build.props
+            $declared = (@($xml.Project.PropertyGroup.Version | Where-Object { $_ })[0]).Trim()
+            if ($v -ne $declared) {
+              throw "tag v$v 与 Directory.Build.props 的 Version=$declared 不一致。"
+            }
+          }
+          "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Build version: $v"
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --no-progress -y
+
+      - name: Build installer & portable zip
+        shell: pwsh
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          pwsh -NoProfile -ExecutionPolicy Bypass -File build/package.ps1 `
+            -Version "$v" `
+            -Configuration $env:CONFIGURATION `
+            -OutputDir "artifacts"
+
+          $zipPath = "artifacts/MechCtrl-$v-x64-portable.zip"
+          if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+          Compress-Archive -Path "artifacts/publish/*" -DestinationPath $zipPath -CompressionLevel Optimal
+
+          $files = Get-ChildItem "artifacts" -File | Where-Object { $_.Name -like "MechCtrl-$v-*" } | Sort-Object Name
+          $lines = foreach ($f in $files) {
+            $hash = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($f.Name)"
+          }
+          Set-Content -LiteralPath "artifacts/SHA256SUMS.txt" -Value $lines -Encoding ascii
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v6
+        with:
+          name: MechCtrl-x64
+          path: |
+            artifacts/MechCtrl-*-setup.exe
+            artifacts/MechCtrl-*-portable.zip
+            artifacts/SHA256SUMS.txt
+          if-no-files-found: error
+
+  release:
+    name: Create Release
+    needs: [prepare, build]
+    if: always() && needs.build.result == 'success'
+    runs-on: windows-latest
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v7
+        with:
+          name: MechCtrl-x64
+          path: artifacts
+
+      - name: List artifacts
+        shell: pwsh
+        run: Get-ChildItem artifacts | Select-Object Name, Length
+
+      - name: Resolve version
+        id: meta
+        shell: pwsh
+        run: |
+          $v = "${{ needs.prepare.outputs.version }}"
+          if ([string]::IsNullOrWhiteSpace($v)) { $v = $env:GITHUB_REF -replace '^refs/tags/v', '' }
+          "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.meta.outputs.version }}
+          name: v${{ steps.meta.outputs.version }}
+          files: |
+            artifacts/MechCtrl-*-setup.exe
+            artifacts/MechCtrl-*-portable.zip
+            artifacts/SHA256SUMS.txt
+          generate_release_notes: true
+          draft: false
