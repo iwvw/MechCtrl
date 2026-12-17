@@ -149,7 +149,62 @@ public sealed record CpuInfo(string Name, int Cores, int LogicalProcessors, int 
 
 public sealed record ThermalInfo(double MaxCelsius, string Zone)
 {
-    public static ThermalInfo? Query()
+    public static ThermalInfo? Query() => QueryPerformanceCounters() ?? QueryWmi();
+
+    private static ThermalInfo? QueryPerformanceCounters()
+    {
+        try
+        {
+            using var searcher = new System.Management.ManagementObjectSearcher(
+                @"root\CIMV2",
+                "SELECT Name, HighPrecisionTemperature FROM Win32_PerfFormattedData_Counters_ThermalZoneInformation");
+
+            double max = 0;
+            string zone = string.Empty;
+            double maxCpu = 0;
+            string cpuZone = string.Empty;
+
+            using var results = searcher.Get();
+            foreach (System.Management.ManagementObject mo in results)
+            {
+                using (mo)
+                {
+                    if (mo["HighPrecisionTemperature"] is null)
+                    {
+                        continue;
+                    }
+
+                    var celsius = Convert.ToDouble(mo["HighPrecisionTemperature"]) / 10.0 - 273.15;
+                    var name = mo["Name"] as string ?? string.Empty;
+
+                    if (celsius > max && celsius < 130)
+                    {
+                        max = celsius;
+                        zone = name;
+                    }
+
+                    if (IsCpuZone(name) && celsius > maxCpu && celsius < 130)
+                    {
+                        maxCpu = celsius;
+                        cpuZone = name;
+                    }
+                }
+            }
+
+            if (maxCpu > 0)
+            {
+                return new ThermalInfo(maxCpu, cpuZone);
+            }
+
+            return max > 0 ? new ThermalInfo(max, zone) : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static ThermalInfo? QueryWmi()
     {
         try
         {

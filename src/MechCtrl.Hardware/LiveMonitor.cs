@@ -42,7 +42,7 @@ public sealed record LiveSnapshot
 
     public double? CpuPackageWatts => CpuPowerWatts;
 
-    /// <summary>CPU 温度（WMI ThermalZone）</summary>
+    /// <summary>CPU 温度（ACPI 热区）</summary>
     public double? CpuCelsius => ThermalCelsius;
 
     // nvidia-smi — 低频

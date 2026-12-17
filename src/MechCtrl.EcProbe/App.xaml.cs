@@ -60,6 +60,7 @@ public partial class App : Application
         }
 
         Settings = SettingsStore.Load();
+        WorkingSetTrimmer.ConfigureResponsiveness();
 
         _ = Task.Run(RepairStartupTask);
 

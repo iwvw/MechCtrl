@@ -1,4 +1,5 @@
 using System.Runtime;
+using System.Runtime.InteropServices;
 
 namespace MechCtrl.EcProbe.Services;
 
@@ -12,6 +13,77 @@ namespace MechCtrl.EcProbe.Services;
 /// </summary>
 internal static class WorkingSetTrimmer
 {
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentProcess();
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetProcessInformation(
+        IntPtr hProcess,
+        int processInformationClass,
+        ref PROCESS_POWER_THROTTLING_STATE processInformation,
+        uint processInformationSize);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetProcessWorkingSetSizeEx(
+        IntPtr hProcess,
+        UIntPtr dwMinimumWorkingSetSize,
+        UIntPtr dwMaximumWorkingSetSize,
+        uint flags);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PROCESS_POWER_THROTTLING_STATE
+    {
+        public uint Version;
+        public uint ControlMask;
+        public uint StateMask;
+    }
+
+    private const int ProcessPowerThrottling = 4;
+    private const uint PROCESS_POWER_THROTTLING_CURRENT_VERSION = 1;
+    private const uint PROCESS_POWER_THROTTLING_EXECUTION_SPEED = 0x1;
+    private const uint PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION = 0x4;
+    private const uint QUOTA_LIMITS_HARDWS_MIN_DISABLE = 0x2;
+    private const uint QUOTA_LIMITS_HARDWS_MAX_DISABLE = 0x8;
+    private static int _responsivenessConfigured;
+
+    /// <summary>
+    /// 关闭 Windows 11 自动 EcoQoS 后台降频，并设置工作集软下限，
+    /// 防止托盘常驻长时间无交互后被系统把 WinUI / D3D 页换出导致再次唤起卡顿。
+    /// </summary>
+    public static void ConfigureResponsiveness()
+    {
+        if (Interlocked.Exchange(ref _responsivenessConfigured, 1) != 0) return;
+
+        var proc = GetCurrentProcess();
+        try
+        {
+            var state = new PROCESS_POWER_THROTTLING_STATE
+            {
+                Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+                ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED | PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION,
+                StateMask = 0,
+            };
+            SetProcessInformation(proc, ProcessPowerThrottling, ref state, (uint)Marshal.SizeOf<PROCESS_POWER_THROTTLING_STATE>());
+        }
+        catch
+        {
+        }
+
+        try
+        {
+            SetProcessWorkingSetSizeEx(
+                proc,
+                (UIntPtr)(140UL * 1024 * 1024),
+                (UIntPtr)(448UL * 1024 * 1024),
+                QUOTA_LIMITS_HARDWS_MIN_DISABLE | QUOTA_LIMITS_HARDWS_MAX_DISABLE);
+        }
+        catch
+        {
+        }
+    }
+
     private static readonly object Gate = new();
     private static readonly HashSet<string> ActiveSources = new(StringComparer.Ordinal);
     private const int MinTrimIntervalMs = 60000;

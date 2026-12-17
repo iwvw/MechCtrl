@@ -50,7 +50,7 @@ internal static class PowerBench
         var cpuFreqMs = BenchOne("CPU 频率 (CallNtPowerInformation)", 200, () => cpuFreq.Sample());
 
         var powerStatusMs = BenchOne("电源状态 (GetSystemPowerStatus)", 200, () => SystemPowerInfo.Read());
-        var thermalMs = BenchOne("温度 (WMI ThermalZone)", 20, () => ThermalInfo.Query());
+        var thermalMs = BenchOne("温度 (ACPI 热区)", 20, () => ThermalInfo.Query());
 
         Console.WriteLine();
         Console.WriteLine("=== 按 1.5 秒刷新周期折算 CPU 占用(单次耗时取本次实测中位数) ===");
@@ -64,7 +64,7 @@ internal static class PowerBench
         total += Report("GPU NVML", gpuMs, 1 / 1.5);
         total += Report("CPU 负载+频率", cpuUsageMs + cpuFreqMs, 1 / 1.5);
         total += Report("电源状态", powerStatusMs, 1 / 1.5);
-        total += Report("温度 WMI", thermalMs, 0.5);
+        total += Report("温度 热区", thermalMs, 0.5);
 
         Console.WriteLine("  ------------------------------------------------------------------");
         Console.WriteLine($"  合计 {total:F2} ms/s  →  约 {total / 10:F2}% 单核占用");
