@@ -1169,6 +1169,7 @@ public sealed partial class MainWindow : Window
             "performance" => typeof(PerformancePage),
             "peripherals" => typeof(PeripheralsPage),
             "debug" => typeof(DebugPage),
+            "about" => typeof(AboutPage),
             "settings" => typeof(SettingsPage),
             _ => typeof(OverviewPage),
         };
